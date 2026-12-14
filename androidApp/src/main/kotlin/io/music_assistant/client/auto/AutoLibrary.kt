@@ -171,7 +171,7 @@ class AutoLibrary(
         when {
             id == MediaIds.ROOT -> result.sendResult(rootChildren())
             id == MediaIds.TAB_AI_RADIO -> handleAiRadioStations(result)
-            id == MediaIds.TAB_HOME -> handleHome(result) { folders -> folders.map(::homeRowItem) }
+            id == MediaIds.TAB_HOME -> handleHome(result) { folders -> homeSections(folders).withinBinderBudget() }
             MediaIds.isHomeRowId(id) -> handleHome(result) { folders ->
                 folders.firstOrNull { MediaIds.homeRowIdOf(it) == id }?.let(::homeRowChildren)
             }
@@ -288,13 +288,30 @@ class AutoLibrary(
             ?.also { homeFolders = it to now }
     }
 
-    private fun homeRowItem(folder: RecommendationFolder): MediaItem = MediaItem(
+    /**
+     * The Home tab as one page, like the app's home screen: each row is a heading with its first
+     * [HOME_SECTION_SIZE] items as tiles under it. A longer row ends with a "See all" tile that
+     * opens the whole row. A heading is the row's group title, so the rows must stay contiguous.
+     */
+    private fun homeSections(folders: List<RecommendationFolder>): List<MediaItem> =
+        folders.flatMap { folder ->
+            val items = homeRowChildren(folder, groupTitle = folder.displayName)
+            when {
+                items.size > HOME_SECTION_SIZE -> items.take(HOME_SECTION_SIZE) + homeRowSeeAllItem(folder)
+                else -> items
+            }
+        }
+
+    private fun homeRowSeeAllItem(folder: RecommendationFolder): MediaItem = MediaItem(
         MediaDescriptionCompat.Builder()
             .setMediaId(MediaIds.homeRowIdOf(folder))
-            .setTitle(folder.displayName)
-            .setIconUri(
-                folder.image(ImageType.THUMB)?.url?.let(AndroidAutoArtwork::uriFor)
-                    ?: defaultIconUri,
+            .setTitle("See all")
+            .setSubtitle(folder.displayName)
+            .setIconUri(R.drawable.baseline_arrow_right_alt_24.toUri(context))
+            .setExtras(
+                gridChildrenExtras().apply {
+                    putString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, folder.displayName)
+                },
             )
             .build(),
         MediaItem.FLAG_BROWSABLE,
@@ -302,10 +319,10 @@ class AutoLibrary(
 
     // Server order, as in the app. Genres are left out: AA exposes them nowhere else and has no
     // genre browse, so a genre row would be a dead end.
-    private fun homeRowChildren(folder: RecommendationFolder): List<MediaItem> =
+    private fun homeRowChildren(folder: RecommendationFolder, groupTitle: String? = null): List<MediaItem> =
         folder.items.orEmpty()
             .filter { it.isHomeRowItem() && it !is Genre && it.isPlayable }
-            .map { it.toAutoMediaItem(allowBrowse = true, defaultIconUri, episodeNumbers) }
+            .map { it.toAutoMediaItem(allowBrowse = true, defaultIconUri, episodeNumbers, category = groupTitle) }
 
     // Populates AA's "For You" surface. Without this, AA scrapes the top of the
     // browse tree to derive its own suggestions. We serve favourite tracks ordered
@@ -430,6 +447,8 @@ class AutoLibrary(
                 .setTitle(folder.key)
                 .setSubtitle(folder.preview)
                 .setMediaId(MediaIds.letterFolderIdOf(subListId, folder.key))
+                // A list row among the tiles of its sub-list; its own items are tiles.
+                .setExtras(gridChildrenExtras().putSingleItemStyle(CarStyle.LIST))
                 .build(),
             MediaItem.FLAG_BROWSABLE,
         )
@@ -1056,6 +1075,10 @@ class AutoLibrary(
             MediaDescriptionCompat.Builder()
                 .setTitle(tabName)
                 .setMediaId(tabId)
+                // Home, Radio and AI Radio hold artwork directly, so they show tiles. The
+                // collection tabs hold the Recent / Favorites / New / By name pickers, which stay
+                // list rows.
+                .apply { if (tabId in GRID_TABS) setExtras(gridChildrenExtras()) }
                 .build(),
             MediaItem.FLAG_BROWSABLE,
         )
@@ -1076,12 +1099,15 @@ class AutoLibrary(
                 .setTitle(title)
                 .setMediaId(MediaIds.subListIdOf(mediaType, key))
                 .setIconUri(icon)
+                .setExtras(gridChildrenExtras())
                 .build(),
             MediaItem.FLAG_BROWSABLE,
         )
     }
 
     private companion object {
+        val GRID_TABS = setOf(MediaIds.TAB_HOME, MediaIds.TAB_RADIO, MediaIds.TAB_AI_RADIO)
+
         // Random-favorites pool size. 200 keeps the shuffle interesting without
         // overloading the play_media RPC payload for users with large libraries.
         const val RANDOM_POOL_SIZE = 200
@@ -1303,6 +1329,8 @@ fun AppMediaItem.toMediaDescription(
                     category,
                 )
                 parentUri?.let { putString(MediaIds.PARENT_URI_KEY, it) }
+                // An opened artist lists its albums as tiles, under its bulk-action rows.
+                if (mediaType == MediaType.ARTIST) putChildStyle(CarStyle.GRID, CarStyle.LIST)
             },
         )
         .build()

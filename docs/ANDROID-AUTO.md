@@ -32,7 +32,7 @@ The car tabs come from *Settings → Car → Tabs* on the phone. A change shows 
 
 The root tabs come from *Settings → Car → Tabs* (`SettingsRepository.carTabsConfig`). Android Auto and CarPlay share this setting. Supported tabs: **Home, Artists, Albums, Playlists, Podcasts, Radio, Audiobooks, AI Radio**. The AI Radio tab shows only while `MainDataSource.aiRadioAvailable` is true. Tracks and Genres are not in the car, because long lists are not safe to scroll while you drive.
 
-**Home** has one browsable folder for each home row. `visibleHomeFolders` applies the same filter, order and `discover.rows` layout as the app. Genre items are left out of the rows.
+**Home** is one page, like the home screen of the app. Each home row is a heading (a content-style group title) with its first 8 items as tiles under it (`HOME_SECTION_SIZE`, `AutoContentStyle.kt`). A longer row ends with a **See all** tile that opens the whole row. `visibleHomeFolders` applies the same filter, order and `discover.rows` layout as the app. Genre items are left out of the rows.
 
 Android Auto shows a maximum of four root tabs. With more than four tabs on, the host shows the first three tabs and a "More" tab that holds the rest. This is host behavior, not a bug.
 
@@ -50,6 +50,8 @@ Favorites and By name are sorted by name (`LETTERED_SUB_LISTS`, `AutoListLimits.
 A browse answer reaches the host as a one-way binder call, and a call over about 512 KB fails silently: the host never gets the list and shows its spinner forever. So every long car list (the sub-lists, Radio, an opened item and a letter folder) is cut to the rows that fit in 200 KB (`withinBinderBudget`, `AutoListLimits.kt`). A cut list logs `Car list cut to N of M items`. Recent and New keep their newest rows.
 
 An opened artist, album, playlist or podcast starts with its bulk-action rows (default **Play all**, **Add all to queue**). The user sets them in *Settings → Car → Item actions*. A plain tap on a playable item runs the per-kind car tap action (default **Play now**). Both come from `CarActionPrefs.kt`.
+
+**Tiles and rows.** The root makes every item a list row. A folder whose children are mostly artwork overrides that for its own children (`AutoContentStyle.kt`), so the car shows album-art tiles in Home, Radio, AI Radio, every sub-list, every letter folder and an opened artist's albums. The sub-list pickers, the letter folders themselves, the bulk-action rows and the tracks of an album, playlist or podcast stay list rows. A content-style hint reaches only the immediate children of the item that carries it.
 
 Browsing is cached for 5 minutes to keep the head unit responsive; reconnecting to the server invalidates the cache automatically.
 
