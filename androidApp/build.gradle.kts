@@ -51,6 +51,10 @@ android {
     }
 
     buildTypes {
+        // Preview build only: installs next to the store app instead of replacing it.
+        debug {
+            applicationIdSuffix = ".carpreview"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
