@@ -829,8 +829,10 @@ Android foreground services integrate with Sendspin through MainDataSource:
 - Uses `playerData.queue` for queue access
 - When Sendspin is playing locally, it appears in Android Auto
 - Supports library browsing via `AutoLibrary`
-- Shows a Home tab that copies the app home page. The tab has one browsable item for each
-  recommendation row. `visibleHomeFolders` (`ui/compose/home/HomeRowsConfig.kt`) filters and
+- Shows a Home tab that copies the app home page. Each recommendation row is a group heading
+  with its first `HOME_SECTION_SIZE` items as tiles and a "See all" tile that opens the row.
+  Folders of artwork ask the host for grid tiles for their children (`AutoContentStyle.kt`); the
+  root default stays list rows. `visibleHomeFolders` (`ui/compose/home/HomeRowsConfig.kt`) filters and
   orders the rows. It uses the same rules and the same `discover.rows` layout as the app. The Shortcuts
   row is not in the tab. The user turns the tab on or off in Settings → Car → Tabs.
 - All actions go through `MainDataSource.playerAction()` and `queueAction()`
