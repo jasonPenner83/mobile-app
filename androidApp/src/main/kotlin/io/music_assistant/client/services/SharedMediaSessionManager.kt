@@ -539,6 +539,9 @@ class SharedMediaSessionManager(
                     "ACTION_SEEK_BACK" -> act(PlayerAction.SeekBy(-LongFormSeekDefaults.BACK_SECONDS))
                     "ACTION_SEEK_FORWARD" -> act(PlayerAction.SeekBy(LongFormSeekDefaults.FORWARD_SECONDS))
                     "ACTION_SWITCH_PLAYER" -> dataSource.switchSessionPlayer()
+                    "ACTION_CYCLE_SPEED" -> currentPlayer()?.queueInfo?.playbackSpeed?.let { speed ->
+                        act(PlayerAction.SetPlaybackSpeed(nextCarSpeed(speed)))
+                    }
                     "ACTION_TOGGLE_SHUFFLE" -> currentPlayer()?.let { pd ->
                         pd.queueInfo?.let {
                             dataSource.playerAction(
@@ -662,7 +665,8 @@ class SharedMediaSessionManager(
             .setState(
                 state,
                 data.elapsedTime ?: PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                if (data.isPlaying) 1f else 0f,
+                // The host moves the progress bar at this rate between updates.
+                if (data.isPlaying) (data.playbackSpeed ?: 1.0).toFloat() else 0f,
                 data.elapsedUpdateTimeMs ?: SystemClock.elapsedRealtime(),
             )
             .setActiveQueueItemId(
@@ -693,7 +697,9 @@ class SharedMediaSessionManager(
     // Artist line (the chapter name in chapter mode), with the "(on <player>)" suffix
     // appended for remote players when multiple players are active.
     private fun artistMetadata(data: MediaNotificationData, multiPlayer: Boolean): String {
-        val artist = data.chapterName ?: data.artist ?: strings?.unknownArtist ?: ""
+        // A car shows a custom action as an icon only, so the speed goes on the artist line.
+        val speed = data.playbackSpeed?.takeIf { it != 1.0 }?.let { " · ${speedLabel(it)}" }.orEmpty()
+        val artist = (data.chapterName ?: data.artist ?: strings?.unknownArtist ?: "") + speed
         val player = data.playerName?.takeIf { multiPlayer } ?: return artist
         return strings?.artistWithPlayer(artist, player) ?: artist
     }
@@ -805,6 +811,12 @@ class SharedMediaSessionManager(
             "ACTION_SEEK_FORWARD",
             strings?.forward,
             R.drawable.baseline_forward_30_24,
+        )
+
+        SessionAction.SPEED -> customAction(
+            "ACTION_CYCLE_SPEED",
+            listOfNotNull(strings?.playbackSpeed, data.playbackSpeed?.let(::speedLabel)).joinToString(" "),
+            R.drawable.baseline_speed_24,
         )
     }
 

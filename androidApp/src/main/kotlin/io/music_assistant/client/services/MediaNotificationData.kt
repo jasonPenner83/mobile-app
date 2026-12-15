@@ -51,6 +51,8 @@ data class MediaNotificationData(
     val stationName: String? = null,
     // A radio stream cannot seek, not even in a song whose length it reports.
     val isSeekable: Boolean = true,
+    // Speed of spoken content, when the server supports it; null for music and older servers.
+    val playbackSpeed: Double? = null,
 ) {
     // Something to present: playback, a title, or a queue slot. Without any of them the
     // session is idle, and a host must not draw an "Unknown Track" card.
@@ -123,6 +125,8 @@ data class MediaNotificationData(
                 ?.takeIf { it.isNotBlank() },
             isSeekable = currentQueueTrack?.mediaType != MediaType.RADIO &&
                 playerData.externalSource?.canSeek != false,
+            playbackSpeed = playerData.queueInfo?.playbackSpeed
+                ?.takeIf { currentQueueTrack.isLongFormSpokenContent && it > 0 },
             )
         }
 

@@ -15,6 +15,7 @@ import io.music_assistant.client.data.model.client.QueueItems
 import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.image
+import io.music_assistant.client.data.model.client.items.isLongFormSpokenContent
 import io.music_assistant.client.data.model.client.nextMovesQueue
 import io.music_assistant.client.data.model.client.presentationChapter
 import io.music_assistant.client.data.model.client.toAbsoluteSeekSeconds
@@ -204,6 +205,12 @@ class LocalPlayerAdapter(
     private var pendingPlayTimeoutJob: Job? = null
     private var pausedByInterruption = false
 
+    // Where an interruption (a notification, a navigation prompt, a call) paused the local
+    // player. The Play that ends the interruption seeks back here instead of asking the server
+    // to resume: the sink ends the stream on the focus loss, so the server can see the queue
+    // stop before the pause lands, keep no resume point, and start the item over.
+    private var interruptedAt: InterruptedPosition? = null
+
     private val outputHeld: Boolean get() = localState.value.held
 
     private fun hold(held: Boolean) {
@@ -293,6 +300,7 @@ class LocalPlayerAdapter(
         when (event) {
             is PlayerEvent.PlaybackStarted -> {
                 pausedByInterruption = false
+                interruptedAt = null
                 localPlayerData.value?.queueInfo?.id?.let(positionTracker::confirmPlaying)
                 confirmLocalPlaying()
             }
@@ -306,8 +314,10 @@ class LocalPlayerAdapter(
                 }
 
                 StopCause.FocusLost -> {
-                    pausedByInterruption = localPlayerData.value?.player?.isPlaying == true
-                    log.i { "Playback stopped: audio focus lost, resume=$pausedByInterruption" }
+                    val data = localPlayerData.value
+                    pausedByInterruption = data?.player?.isPlaying == true
+                    interruptedAt = data?.takeIf { pausedByInterruption }?.let(::interruptedPositionOf)
+                    log.i { "Playback stopped: audio focus lost, resume=$pausedByInterruption at=$interruptedAt" }
                     pauseLocalIfPlaying()
                 }
 
@@ -356,7 +366,7 @@ class LocalPlayerAdapter(
      * Applies the optimistic UI update, then sends or offline-queues the request.
      */
     fun handleLocalCommand(data: PlayerData, action: PlayerAction) {
-        val resolved = playerRequestFactory.resolve(data, resolveLocalToggle(data, action))
+        val resolved = playerRequestFactory.resolve(data, resumeAfterInterruption(data, resolveLocalToggle(data, action)))
         if (resolved.movesPlayback) {
             sendOrDrop(data, resolved)
             return
@@ -672,6 +682,33 @@ class LocalPlayerAdapter(
         }
     }
 
+    private fun interruptedPositionOf(data: PlayerData): InterruptedPosition? {
+        val queueId = data.queueInfo?.id ?: return null
+        val itemId = data.queueInfo.currentItem?.id ?: return null
+        val seconds = positionTracker.effectiveSec(queueId) ?: return null
+        return InterruptedPosition(itemId, seconds)
+    }
+
+    /**
+     * The first command after an interruption takes the remembered position, whatever it is.
+     * A Play on the same item becomes a seek to that position, a few seconds back for spoken
+     * content, so the listener hears the end of the interrupted sentence again. A live stream
+     * cannot seek and keeps its Play. Only a command that moves playback takes it: the pause
+     * that the interruption itself sends, or a volume change meanwhile, leaves it for the Play.
+     */
+    private fun resumeAfterInterruption(data: PlayerData, action: PlayerAction): PlayerAction {
+        if (!action.movesPlayback()) return action
+        val at = interruptedAt ?: return action
+        interruptedAt = null
+        return resumeAction(
+            action = action,
+            at = at,
+            currentItemId = data.queueInfo?.currentItem?.id,
+            canSeek = data.canSeekContent,
+            spoken = data.queueInfo?.currentItem?.track.isLongFormSpokenContent,
+        )
+    }
+
     private fun pauseLocalIfPlaying() {
         localPlayerData.value?.takeIf { it.player.isPlaying }?.let { handleLocalCommand(it, PlayerAction.Pause) }
     }
@@ -771,6 +808,11 @@ class LocalPlayerAdapter(
  * class, so a toggle and a later Pause would both survive an outage. Local only:
  * remote players keep the atomic server-side command.
  */
+private fun PlayerAction.movesPlayback(): Boolean = when (this) {
+    PlayerAction.Play, PlayerAction.Next, PlayerAction.Previous, is PlayerAction.SeekTo, is PlayerAction.SeekBy -> true
+    else -> false
+}
+
 internal fun resolveLocalToggle(data: PlayerData, action: PlayerAction): PlayerAction =
     if (action == PlayerAction.TogglePlayPause) {
         if (data.player.isPlaying || data.pendingPlay) PlayerAction.Pause else PlayerAction.Play

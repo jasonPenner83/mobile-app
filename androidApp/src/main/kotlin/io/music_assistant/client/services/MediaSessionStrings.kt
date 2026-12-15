@@ -10,6 +10,7 @@ import musicassistantclient.composeapp.generated.resources.media_action_next
 import musicassistantclient.composeapp.generated.resources.media_action_next_player
 import musicassistantclient.composeapp.generated.resources.media_action_open_app
 import musicassistantclient.composeapp.generated.resources.media_action_previous
+import musicassistantclient.composeapp.generated.resources.playback_speed_dialog_title
 import musicassistantclient.composeapp.generated.resources.media_action_repeat
 import musicassistantclient.composeapp.generated.resources.media_action_rewind
 import musicassistantclient.composeapp.generated.resources.media_action_shuffle
@@ -41,6 +42,7 @@ class MediaSessionStrings internal constructor(
     val pause: String,
     val next: String,
     val previous: String,
+    val playbackSpeed: String,
     val episodeNumbers: EpisodeNumberFormat,
     private val artistOnPlayerTemplate: String,
 ) {
@@ -64,6 +66,7 @@ class MediaSessionStrings internal constructor(
             pause = getString(Res.string.action_pause),
             next = getString(Res.string.media_action_next),
             previous = getString(Res.string.media_action_previous),
+            playbackSpeed = getString(Res.string.playback_speed_dialog_title),
             episodeNumbers = EpisodeNumberFormat.load(),
             artistOnPlayerTemplate = getString(Res.string.media_artist_on_player),
         )
