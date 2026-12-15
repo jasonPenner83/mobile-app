@@ -17,7 +17,7 @@ jobs:
       - name: Build debug APK
         run: chmod +x ./gradlew && ./gradlew :androidApp:assembleDebug
       - name: Run Android Auto tests
-        run: ./gradlew :androidApp:testDebugUnitTest --tests 'io.music_assistant.client.auto.*'
+        run: ./gradlew :androidApp:testDebugUnitTest --tests 'io.music_assistant.client.auto.*' --tests 'io.music_assistant.client.services.*' :composeApp:testAndroidHostTest --tests 'io.music_assistant.client.data.*'
       - uses: actions/upload-artifact@v4
         with:
           name: ma-car-preview-apk
