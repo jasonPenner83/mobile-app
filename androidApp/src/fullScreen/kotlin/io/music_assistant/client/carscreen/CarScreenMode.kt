@@ -18,8 +18,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import co.touchlab.kermit.Logger
-import io.music_assistant.client.isOnSecondaryDisplay
 import io.music_assistant.client.carscreen.FullScreenUpdater.ShizukuState
+import io.music_assistant.client.isOnSecondaryDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

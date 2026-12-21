@@ -9,20 +9,24 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.support.FakeServiceClient
 import io.music_assistant.client.support.ServerMediaItemFixtures
 import io.music_assistant.client.support.get
-import io.music_assistant.client.support.launchLoggedInApp
-import io.music_assistant.client.support.pages.assertMediaDisplayed
-import io.music_assistant.client.support.pages.clickSearch
+import io.music_assistant.client.support.launchApp
 import io.music_assistant.client.support.rules.createTestRuleChain
 import musicassistantclient.composeapp.generated.resources.Res
+import musicassistantclient.composeapp.generated.resources.nav_search
 import musicassistantclient.composeapp.generated.resources.search_query_label
 import org.junit.Rule
 import org.junit.Test
@@ -50,16 +54,32 @@ class CarKeyboardTest {
     fun `keys type into the search field and enter starts the search`() {
         val album = ServerMediaItemFixtures.album(name = "The Exploding Onion Conspiracy")
         serviceClient.addItems(album)
-        val searchPage = launchLoggedInApp(composeTestRule, serviceClient).clickSearch()
-        composeTestRule.onNodeWithText(Res.string.search_query_label.get()).performClick()
+        openSearch()
 
         composeTestRule.runOnUiThread { CarKeyboard(composeTestRule.activity).show() }
         listOf("⇪", "O", "n", "i", "o", "n", "s", "⌫").forEach(::press)
         composeTestRule.onNodeWithText("Onion").assertIsDisplayed()
 
         press("Enter")
-        searchPage.assertMediaDisplayed(album)
+        composeTestRule.waitUntil("the album is found") {
+            composeTestRule.onAllNodes(hasLabel(album.name)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
+
+    /** The page objects expect the bottom bar of a phone, and this size has the navigation rail. */
+    private fun openSearch() {
+        launchApp(composeTestRule).connect()
+        listOf("Username" to serviceClient.username, "Password" to serviceClient.password).forEach { (field, value) ->
+            composeTestRule.onNodeWithText(field).performScrollTo().performTextReplacement(value)
+        }
+        composeTestRule.onNodeWithText("Login").performScrollTo().performClick()
+        val search = Res.string.nav_search.get()
+        composeTestRule.onNode(hasClickAction() and hasLabel(search)).performClick()
+        composeTestRule.onNodeWithText(Res.string.search_query_label.get()).performClick()
+    }
+
+    private fun hasLabel(label: String) =
+        hasText(label, substring = true) or hasContentDescription(label, substring = true)
 
     private fun press(label: String) {
         composeTestRule.runOnUiThread {
