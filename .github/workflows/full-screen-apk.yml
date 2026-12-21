@@ -1,0 +1,91 @@
+# Music Assistant Full Screen: the phone app as an Android Auto parked app (src/fullScreen).
+# Each push publishes the APK and version.txt to the "ma-fullscreen-latest" pre-release, which the
+# in-app updater reads. The build fails if the APK has another signing key, because an update then
+# does not install over the last build.
+name: Full Screen APK
+
+on:
+  push:
+    branches: [ car-preview-build, claude/project-thread-0hfhlx ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: full-screen-apk
+  cancel-in-progress: true
+
+env:
+  EXPECTED_CERT_SHA256: 3db57d61f4ea5ce0b0b2935539103dc6faed32d44ca84c5c98ed78193ec2dc18
+  APK: Music-Assistant-Full-Screen.apk
+  RELEASE: ma-fullscreen-latest
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Test the car screen code
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:testFullScreenUnitTest --tests 'io.music_assistant.client.carscreen.*'
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:assembleFullScreen -PfullScreenBuild=${{ github.run_number }}
+      - name: Check the signing key and the manifest
+        run: |
+          mkdir -p out
+          cp androidApp/build/outputs/apk/fullScreen/*.apk "out/$APK"
+          echo "${{ github.run_number }}" > out/version.txt
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          got=$("$tools/apksigner" verify --print-certs "out/$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          test "$got" = "$EXPECTED_CERT_SHA256" || { echo "::error::Signed with $got"; exit 1; }
+          "$tools/aapt2" dump badging "out/$APK" | grep '^package:'
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml "out/$APK" > manifest.txt
+          grep -q 'android.intent.category.CAR_LAUNCHER' manifest.txt
+          grep -q 'appCategory' manifest.txt
+          ! grep -qE 'com.google.android.gms.car.application|MediaBrowserService' manifest.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ma-full-screen-${{ github.run_number }}
+          path: out/*
+
+  publish:
+    needs: [ test, build ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ma-full-screen-${{ github.run_number }}
+          path: out
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || \
+            gh release create "$RELEASE" --prerelease --target "$GITHUB_SHA" \
+              --title "Music Assistant Full Screen (latest build)" --notes "Latest build."
+          # The APK goes first, so version.txt never names a build that is not there.
+          gh release upload "$RELEASE" "out/$APK" --clobber
+          gh release upload "$RELEASE" out/version.txt --clobber
+          gh release edit "$RELEASE" --notes "Build ${{ github.run_number }} (${GITHUB_SHA::7}). First install: KingInstaller with the Shizuku method, so that Android Auto lists the app. Later builds: tap the update button in the app."

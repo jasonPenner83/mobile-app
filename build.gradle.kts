@@ -84,7 +84,7 @@ subprojects {
             }
         }
         // Android-style fallback: pick up src/{main,test,debug,release}/{kotlin,java}.
-        listOf("main", "test", "androidTest", "debug", "release").forEach { variant ->
+        listOf("main", "test", "androidTest", "debug", "release", "fullScreen", "testFullScreen").forEach { variant ->
             listOf("kotlin", "java").forEach { lang ->
                 sourceDirs.add(file("src/$variant/$lang"))
             }

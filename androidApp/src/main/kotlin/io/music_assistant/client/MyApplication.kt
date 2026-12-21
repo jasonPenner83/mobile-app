@@ -15,7 +15,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.stopKoin
 import java.io.File
 
-class MyApplication : Application() {
+open class MyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
