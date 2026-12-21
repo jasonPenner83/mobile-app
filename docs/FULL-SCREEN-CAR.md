@@ -12,6 +12,8 @@ normal app (`io.music_assistant.client.fullscreen`) and has its own sign-in. It 
   means parked.
 - `CarKeyboard` is a copy of the file in NuvioPlusIPTV-Mobile. It sends key events to the main window, so
   it does not type into dialogs, such as "Create playlist".
+- The car screen has no floating buttons. The keyboard opens when a text field gets the focus, and the
+  update button shows on the phone only.
 - `FullScreenUpdater` compares the version code with `version.txt` of the `ma-fullscreen-latest` release
   and installs the APK through Shizuku.
 

@@ -1,5 +1,6 @@
 package io.music_assistant.client.carscreen
 
+import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
@@ -30,14 +31,16 @@ import kotlin.math.roundToInt
 /**
  * The app on the car screen as an Android Auto parked app. On a display other than the phone's own
  * it hides the system bars, opens [CarKeyboard] for text fields, and covers the app while the truck
- * moves ([TruckSpeed]; no reading means parked). On any display it offers a newer build when
- * [FullScreenUpdater] finds one.
+ * moves ([TruckSpeed]; no reading means parked). It draws no buttons of its own there. On the phone it
+ * offers a newer build when [FullScreenUpdater] finds one.
  */
 internal class CarScreenMode(private val activity: ComponentActivity) {
     private val log = Logger.withTag("CarScreenMode")
     private val keyboard = CarKeyboard(activity)
     private val inputMethods = activity.getSystemService(InputMethodManager::class.java)
+    private var keyboardWasOpen = false
     private var movingReadings = 0
+    private var updateOffered = false
     private var updating = false
     private var lastUpdateCheck: Long? = null
 
@@ -50,11 +53,6 @@ internal class CarScreenMode(private val activity: ComponentActivity) {
             isClickable = true // Swallows touches while driving.
             addOnTop(this, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-    }
-
-    /** Reopens the keyboard after "Hide". Shows only while a text field has input. */
-    private val keyboardButton by lazy {
-        pill("⌨", Gravity.BOTTOM or Gravity.END) { keyboard.show() }
     }
 
     private val updatePill by lazy {
@@ -82,9 +80,13 @@ internal class CarScreenMode(private val activity: ComponentActivity) {
         val onCar = activity.isOnSecondaryDisplay()
         val driving = cover.visibility == View.VISIBLE
         if (onCar && !driving) keyboard.poll() else keyboard.hide()
-        keyboardButton.showIf(
-            onCar && !driving && !keyboard.isShowing && inputMethods?.isAcceptingText == true,
-        )
+        // "Hide" leaves the field focused, and a tap on a focused field does not reopen the keyboard.
+        // Without the focus, the next tap does.
+        if (keyboardWasOpen && !keyboard.isShowing && inputMethods?.isAcceptingText == true) {
+            releaseTextFocus(activity)
+        }
+        keyboardWasOpen = keyboard.isShowing
+        updatePill.showIf(updateOffered && !onCar)
     }
 
     private suspend fun pollSpeed() {
@@ -132,7 +134,7 @@ internal class CarScreenMode(private val activity: ComponentActivity) {
 
     private fun showUpdate(text: String) {
         updatePill.text = text
-        updatePill.showIf(true)
+        updateOffered = true
     }
 
     private fun update() {
@@ -214,5 +216,16 @@ internal class CarScreenMode(private val activity: ComponentActivity) {
         const val STOPPED_KMH = 8.0
         const val MOVING_READINGS = 3
         const val PILL_COLOR = 0xE6303846.toInt()
+    }
+}
+
+/**
+ * Takes the focus from the text field. The container has to take it, because a plain clearFocus()
+ * goes straight back to the field.
+ */
+internal fun releaseTextFocus(activity: Activity) {
+    activity.findViewById<View>(android.R.id.content)?.apply {
+        isFocusableInTouchMode = true
+        requestFocus()
     }
 }

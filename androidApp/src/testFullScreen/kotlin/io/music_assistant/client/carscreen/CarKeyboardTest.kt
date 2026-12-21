@@ -9,6 +9,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -64,6 +66,19 @@ class CarKeyboardTest {
         composeTestRule.waitUntil("the album is found") {
             composeTestRule.onAllNodes(hasLabel(album.name)).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun `a field that lost the focus takes input again after a tap`() {
+        openSearch()
+        val field = composeTestRule.onNodeWithText(Res.string.search_query_label.get())
+        field.assertIsFocused()
+
+        composeTestRule.runOnUiThread { releaseTextFocus(composeTestRule.activity) }
+        field.assertIsNotFocused()
+
+        field.performClick()
+        field.assertIsFocused()
     }
 
     /** The page objects expect the bottom bar of a phone, and this size has the navigation rail. */
