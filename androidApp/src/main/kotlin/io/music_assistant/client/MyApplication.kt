@@ -13,13 +13,18 @@ import io.music_assistant.client.logging.InMemoryLogWriter
 import io.music_assistant.client.services.MediaNotificationManager
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.stopKoin
+import org.koin.core.module.Module
 import java.io.File
 
 open class MyApplication : Application() {
+    /** Modules of a build type. They come last, so they can replace a definition. */
+    protected open val extraModules: Array<Module> = emptyArray()
+
     override fun onCreate() {
         super.onCreate()
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        initKoin(androidModule(), appModule(), verboseLogging = debuggable) {
+        @Suppress("SpreadOperator")
+        initKoin(androidModule(), appModule(), *extraModules, verboseLogging = debuggable) {
             androidContext(this@MyApplication)
         }
         createNotificationChannel(this)

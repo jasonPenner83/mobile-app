@@ -4,9 +4,12 @@ import android.app.Activity
 import android.os.Bundle
 import io.music_assistant.client.MainActivity
 import io.music_assistant.client.MyApplication
+import io.music_assistant.client.di.playScreenModule
 
 /** The normal app, plus [CarScreenMode] on its main activity. */
 class FullScreenApplication : MyApplication() {
+    override val extraModules = arrayOf(playScreenModule())
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

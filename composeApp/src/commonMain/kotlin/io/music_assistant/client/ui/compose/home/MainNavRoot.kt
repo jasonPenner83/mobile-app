@@ -89,6 +89,9 @@ import io.music_assistant.client.ui.compose.home.players.contentDescription
 import io.music_assistant.client.ui.compose.home.players.iconRes
 import io.music_assistant.client.ui.compose.home.players.mainTransport
 import io.music_assistant.client.ui.compose.home.players.overflowLabel
+import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
+import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenOverlay
+import io.music_assistant.client.ui.compose.home.players.playscreen.openWhenIdle
 import io.music_assistant.client.ui.compose.home.players.rememberHideUnavailablePlayers
 import io.music_assistant.client.ui.compose.home.players.rememberToggleHideUnavailablePlayers
 import io.music_assistant.client.ui.compose.home.players.statusDotColor
@@ -150,6 +153,7 @@ import musicassistantclient.composeapp.generated.resources.volume_keys_setting_o
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -212,6 +216,22 @@ fun MainNavigationRoot(
     }
 
     var playerExpanded by remember { mutableStateOf(false) }
+
+    // Only the build for the car screen has a play screen. There it takes the place of the expanded
+    // player, and its queue button shows the expanded player.
+    val playScreenHost = currentKoinScope().getOrNull<PlayScreenHost>()
+    val onCarDisplay = playScreenHost?.onCarDisplay?.collectAsStateWithLifecycle()?.value == true
+    var queueOverPlayScreen by remember { mutableStateOf(false) }
+    val playScreenPlayer = data?.selectedPlayer?.takeIf {
+        onCarDisplay && it.player.currentMedia != null && it.parentBind == null
+    }
+    val playScreenShown = playerExpanded && playScreenPlayer != null && !queueOverPlayScreen
+    val playerPageExpanded = playerExpanded && !playScreenShown
+    val closePlayer = {
+        // Down from the queue goes back to the play screen first.
+        if (!queueOverPlayScreen || playScreenPlayer == null) playerExpanded = false
+        queueOverPlayScreen = false
+    }
 
     val onExpandPlayer = remember { { expanded: Boolean -> playerExpanded = expanded } }
 
@@ -400,12 +420,18 @@ fun MainNavigationRoot(
         PartyInviteSheet(state = partyState, actions = partyViewModel, onDismiss = { partySheetOpen = false })
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val idleModifier = openWhenIdle(
+        enabled = playScreenPlayer?.player?.isPlaying == true && !playerExpanded &&
+            !rootScreenEditing && playerSheet == null && !partySheetOpen,
+        onIdle = { playerExpanded = true },
+    )
+    Box(modifier = Modifier.fillMaxSize().then(idleModifier)) {
         val libraryCategories by libraryCategoriesViewModel.state.collectAsStateWithLifecycle()
         // The player lies over the screens, so picking a destination has to close it first.
         val closePlayerFirst: (NavigationItem) -> NavigationItem = { item ->
             item.copy(onClick = {
                 playerExpanded = false
+                queueOverPlayScreen = false
                 item.onClick()
             })
         }
@@ -482,9 +508,9 @@ fun MainNavigationRoot(
             appName = stringResource(Res.string.app_name),
             sections = navigationItems,
             // The full player has its own transport and player chip, so the bar keeps to navigation.
-            trailingItem = playSelectionItem.takeUnless { playerExpanded },
-            playbackItems = if (playerExpanded) emptyList() else playbackItems,
-            showNavigation = !playerExpanded,
+            trailingItem = playSelectionItem.takeUnless { playerPageExpanded },
+            playbackItems = if (playerPageExpanded) emptyList() else playbackItems,
+            showNavigation = !playerPageExpanded,
             drawerState = drawerState,
             menuLabel = stringResource(Res.string.nav_menu),
             moreLabel = stringResource(Res.string.cd_more),
@@ -496,12 +522,12 @@ fun MainNavigationRoot(
                         // The bar is bottom-anchored, so shrinking towards its top slides it down
                         // while the content padding follows the animated height.
                         AnimatedVisibility(
-                            visible = playerExpanded || !rootScreenEditing,
+                            visible = playerPageExpanded || !rootScreenEditing,
                             enter = expandVertically(expandFrom = Alignment.Top),
                             exit = shrinkVertically(shrinkTowards = Alignment.Top),
                         ) {
                             FloatingBar(
-                                expanded = playerExpanded,
+                                expanded = playerPageExpanded,
                                 onExpand = onExpandPlayer,
                                 content = { expanded, contentPadding ->
                                     PlayersPager(
@@ -513,10 +539,12 @@ fun MainNavigationRoot(
                                         providerViewModel = providerViewModel,
                                         queueDjViewModel = queueDjViewModel,
                                         expanded = expanded,
-                                        onClose = { playerExpanded = false },
+                                        onClose = closePlayer,
                                         contentPadding = contentPadding,
                                         toastState = toastState,
                                         navigateToItem = { item ->
+                                            playerExpanded = false
+                                            queueOverPlayScreen = false
                                             multiBackStack.add(
                                                 MainNav.ItemDetails(
                                                     itemId = item.itemId,
@@ -533,9 +561,7 @@ fun MainNavigationRoot(
                         }
                     },
                 ) { floatingBarContentPadding ->
-                    BackHandler(playerExpanded) {
-                        playerExpanded = !playerExpanded
-                    }
+                    BackHandler(playerExpanded, closePlayer)
 
                     val entryProvider = mainNavEntryProvider(
                         floatingBarContentPadding,
@@ -576,6 +602,16 @@ fun MainNavigationRoot(
                 }
             },
         )
+        playScreenHost?.let {
+            PlayScreenOverlay(
+                host = it,
+                visible = playScreenShown,
+                player = playScreenPlayer,
+                viewModel = homeScreenViewModel,
+                onShowQueue = { queueOverPlayScreen = true },
+                onClose = closePlayer,
+            )
+        }
         // The expanded player shows the name and the volume itself.
         RemoteVolumeOverlay(
             player = volumeOverlayPlayerId?.takeUnless { playerExpanded }?.let { id ->

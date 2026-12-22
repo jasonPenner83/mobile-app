@@ -14,6 +14,13 @@ normal app (`io.music_assistant.client.fullscreen`) and has its own sign-in. It 
   it does not type into dialogs, such as "Create playlist".
 - The car screen has no floating buttons. The keyboard opens when a text field gets the focus, and the
   update button shows on the phone only.
+- `PlayScreen` (`composeApp`, `ui/compose/home/players/playscreen/`) takes the place of the expanded player on
+  the car display. It also opens by itself after 15 s without a touch while music plays. The queue button
+  shows the normal expanded player. A tap on the artwork changes the visualizer: ring, bars or waves.
+- The visualizer shows the real sound of the built-in player: `SpectrumTapSink` keeps the last samples that
+  go to the `AudioTrack` and reads them at the playback position. The delay of Android Auto after the
+  `AudioTrack` is unknown, so it is not corrected. For another player, the loudness of the track
+  (`audio_analysis/wave_form`) moves a made-up spectrum.
 - `FullScreenUpdater` compares the version code with `version.txt` of the `ma-fullscreen-latest` release
   and installs the APK through Shizuku.
 

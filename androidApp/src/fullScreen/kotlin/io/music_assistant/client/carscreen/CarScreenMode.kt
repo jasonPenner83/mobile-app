@@ -21,11 +21,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import co.touchlab.kermit.Logger
 import io.music_assistant.client.carscreen.FullScreenUpdater.ShizukuState
 import io.music_assistant.client.isOnSecondaryDisplay
+import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 import kotlin.math.roundToInt
 
 /**
@@ -35,6 +37,7 @@ import kotlin.math.roundToInt
  * offers a newer build when [FullScreenUpdater] finds one.
  */
 internal class CarScreenMode(private val activity: ComponentActivity) {
+    private val playScreen: PlayScreenHost by activity.inject()
     private val log = Logger.withTag("CarScreenMode")
     private val keyboard = CarKeyboard(activity)
     private val inputMethods = activity.getSystemService(InputMethodManager::class.java)
@@ -78,6 +81,7 @@ internal class CarScreenMode(private val activity: ComponentActivity) {
 
     private fun pollKeyboard() {
         val onCar = activity.isOnSecondaryDisplay()
+        playScreen.setOnCarDisplay(onCar)
         val driving = cover.visibility == View.VISIBLE
         if (onCar && !driving) keyboard.poll() else keyboard.hide()
         // "Hide" leaves the field focused, and a tap on a focused field does not reopen the keyboard.
