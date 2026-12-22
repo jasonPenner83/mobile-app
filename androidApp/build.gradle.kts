@@ -210,6 +210,8 @@ val generateLocalesConfig = tasks.register<GenerateLocalesConfig>("generateLocal
     resourcesDir.set(rootProject.layout.projectDirectory.dir("composeApp/src/commonMain/composeResources"))
     baseLanguage.set("en")
     outputDir.set(layout.buildDirectory.dir("generated/res/localesConfig"))
+    // That task writes its icon font into the same directory.
+    dependsOn(":composeApp:generateMdiResources")
 }
 
 androidComponents {
