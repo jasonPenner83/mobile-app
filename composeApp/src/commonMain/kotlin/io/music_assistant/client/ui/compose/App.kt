@@ -38,6 +38,8 @@ import io.music_assistant.client.ui.compose.common.ProvideGrantedScopes
 import io.music_assistant.client.ui.compose.common.ProvidePlayMediaSupport
 import io.music_assistant.client.ui.compose.common.ProvideTapSettings
 import io.music_assistant.client.ui.compose.common.dismissKeyboardOnTap
+import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
+import io.music_assistant.client.ui.compose.home.players.playscreen.ProvideRemoteFocus
 import io.music_assistant.client.ui.compose.nav.exitApp
 import io.music_assistant.client.ui.theme.AccentColor
 import io.music_assistant.client.ui.theme.AppTheme
@@ -58,6 +60,7 @@ import musicassistantclient.composeapp.generated.resources.schema_incompatible_d
 import musicassistantclient.composeapp.generated.resources.server_too_old_dialog_message
 import musicassistantclient.composeapp.generated.resources.server_too_old_dialog_title
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -91,7 +94,8 @@ fun App(deviceChrome: DeviceChrome = DeviceChrome.None) {
     AppLifecycleObserver()
     val themeViewModel = koinViewModel<ThemeViewModel>()
     val accent = themeViewModel.accentColor.collectAsStateWithLifecycle(AccentColor.DEFAULT)
-    val darkTheme = isSystemInDarkTheme()
+    val onTv = currentKoinScope().getOrNull<PlayScreenHost>()?.onTv == true
+    val darkTheme = onTv || isSystemInDarkTheme()
     SystemAppearance(isDarkTheme = darkTheme)
     ProvideDynamicTypeFontScale {
         AppTheme(darkTheme = darkTheme, accent = accent.value) {
@@ -108,7 +112,7 @@ fun App(deviceChrome: DeviceChrome = DeviceChrome.None) {
                         ProvideDislikeSupport {
                             ProvidePlayMediaSupport {
                                 ProvideTapSettings {
-                                    TopLevelNavRoot()
+                                    ProvideRemoteFocus(onTv) { TopLevelNavRoot() }
                                 }
                             }
                         }

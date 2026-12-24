@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
@@ -95,8 +96,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // A 1080p TV reports a smallest width of 540 dp, and it cannot turn.
     private fun isCompactDevice() =
-        resources.configuration.smallestScreenWidthDp <= COMPACT_DEVICE_WIDTH
+        resources.configuration.smallestScreenWidthDp <= COMPACT_DEVICE_WIDTH &&
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

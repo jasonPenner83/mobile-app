@@ -92,6 +92,14 @@ android {
             applicationIdSuffix = ".fullscreen"
             signingConfig = signingConfigs.getByName("fullScreen")
         }
+
+        // Music Assistant TV: the phone app for Android TV, with the play screen of the car build.
+        // See src/tv and docs/ANDROID-TV.md.
+        create("tv") {
+            initWith(getByName("selfSignedRelease"))
+            applicationIdSuffix = ".tv"
+            signingConfig = signingConfigs.getByName("fullScreen")
+        }
     }
 
     // ABI splits for the GitHub-distributed APK only. Harmless to the Play AAB:
@@ -215,9 +223,21 @@ val generateLocalesConfig = tasks.register<GenerateLocalesConfig>("generateLocal
 }
 
 androidComponents {
-    // Unit tests run for the debug build only by default. src/testFullScreen needs its own.
-    beforeVariants(selector().withBuildType("fullScreen")) { variant ->
-        variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    // Unit tests run for the debug build only by default. src/testFullScreen and src/testTv need their own.
+    listOf("fullScreen", "tv").forEach { type ->
+        beforeVariants(selector().withBuildType(type)) { variant ->
+            variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+        }
+    }
+    onVariants(selector().withBuildType("tv")) { variant ->
+        // Both ARM kinds, because the small SHIELD runs 32-bit apps only. No abiFilters here: they
+        // fail the configuration of every build that has the ABI splits on.
+        variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
+        val build = providers.gradleProperty("tvBuild").map(String::toInt).orElse(1)
+        variant.outputs.forEach { output ->
+            output.versionCode.set(build)
+            output.versionName.set(build.map { "$appVersionName-tv.$it" })
+        }
     }
     // The in-app updater compares this number with version.txt of the release.
     onVariants(selector().withBuildType("fullScreen")) { variant ->

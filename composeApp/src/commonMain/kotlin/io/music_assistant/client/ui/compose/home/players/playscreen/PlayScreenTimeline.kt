@@ -1,6 +1,8 @@
 package io.music_assistant.client.ui.compose.home.players.playscreen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,8 @@ internal fun PlayScreenTimeline(
             released = false
         }
     }
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
     val shown = (seekTo ?: position.toFloat()).coerceIn(0f, duration)
     Column(Modifier.fillMaxWidth()) {
         Slider(
@@ -65,7 +69,8 @@ internal fun PlayScreenTimeline(
                     released = true
                 }
             },
-            thumb = { Spacer(Modifier.size(20.dp).background(Color.White, CircleShape)) },
+            interactionSource = interactions,
+            thumb = { Spacer(Modifier.size(if (focused) 30.dp else 20.dp).background(Color.White, CircleShape)) },
             track = {
                 SliderDefaults.Track(
                     sliderState = it,

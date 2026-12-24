@@ -511,12 +511,13 @@ fun MainNavigationRoot(
             trailingItem = playSelectionItem.takeUnless { playerPageExpanded },
             playbackItems = if (playerPageExpanded) emptyList() else playbackItems,
             showNavigation = !playerPageExpanded,
-            // The car screen is small, and the labels take a third of it.
-            iconsOnly = onCarDisplay,
+            // The car screen is small, and the labels take a third of it. A TV has the room.
+            iconsOnly = onCarDisplay && !playScreenHost.onTv,
             drawerState = drawerState,
             menuLabel = stringResource(Res.string.nav_menu),
             moreLabel = stringResource(Res.string.cd_more),
-            onEdited = libraryCategoriesViewModel::onSidebarEdited,
+            // The focus of a remote starts at the top, so the first press would open the edit mode.
+            onEdited = libraryCategoriesViewModel::onSidebarEdited.takeUnless { onCarDisplay },
             content = { scaffoldContentPadding, drawerOpen ->
                 FloatingBarLayout(
                     modifier = Modifier.padding(scaffoldContentPadding),

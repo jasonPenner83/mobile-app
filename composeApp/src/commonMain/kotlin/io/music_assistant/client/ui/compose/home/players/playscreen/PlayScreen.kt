@@ -4,6 +4,7 @@
 package io.music_assistant.client.ui.compose.home.players.playscreen
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,7 +69,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The player of the car screen: the artwork, large controls, and a [Visualizer] that moves to the sound
- * of [spectrum]. A tap on the artwork shows the next style.
+ * of [spectrum]. A tap on the artwork shows the next style. On a TV ([onTv]), see [RemoteControl].
  */
 @Composable
 internal fun PlayScreen(
@@ -79,6 +81,7 @@ internal fun PlayScreen(
     // The loudness of the track over time, for music that plays on another speaker.
     waveform: List<Float>?,
     chapterProgressEnabled: Boolean,
+    onTv: Boolean,
     playerAction: (PlayerData, PlayerAction) -> Unit,
     onStyleChange: (VisualizerStyle) -> Unit,
     onShowQueue: () -> Unit,
@@ -89,6 +92,9 @@ internal fun PlayScreen(
     val position by (positionFlow ?: remember { flowOf(0.0) })
         .collectAsStateWithLifecycle(initialValue = player.queueInfo?.elapsedTime ?: 0.0)
     val visualizer = remember { VisualizerState() }
+    val remote = remember(onTv) { if (onTv) RemoteControl() else null }
+    remote?.Effects(player.player.isPlaying)
+    val buttonsAlpha by animateFloatAsState(if (remote?.buttonsShown == false) 0f else 1f)
     val palette = remember(colors.controlTint) { VisualizerPalette(colors.controlTint) }
     AnimateVisualizer(visualizer, player.player.isPlaying, spectrum) {
         trackLoudness(waveform, position, media?.duration)
@@ -99,6 +105,9 @@ internal fun PlayScreen(
             .testTag(PlayScreenSemantics.TAG)
             .fillMaxSize()
             .background(Color.Black)
+            .then(
+                remote?.modifier { mediaKeyAction(it, player, chapterProgressEnabled, playerAction) } ?: Modifier,
+            )
             // Takes the touches that hit no button, so they do not reach the screen below.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -133,13 +142,16 @@ internal fun PlayScreen(
             PlayerControls(
                 playerData = player,
                 playerAction = playerAction,
+                modifier = Modifier.graphicsLayer { alpha = buttonsAlpha },
+                mainButtonModifier = remote?.let { Modifier.focusRequester(it.mainButton) } ?: Modifier,
                 mainButtonSize = 88.dp,
                 tint = Color.White,
                 chapterProgressEnabled = chapterProgressEnabled,
             )
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 32.dp, top = 8.dp),
+            Modifier.graphicsLayer { alpha = buttonsAlpha }.fillMaxWidth()
+                .padding(start = 8.dp, end = 32.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ScreenButton(Icons.Default.ExpandMore, stringResource(Res.string.cd_close), onClose)

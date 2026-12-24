@@ -19,6 +19,7 @@ import io.music_assistant.client.ui.compose.common.rememberDynamicColorsEnabled
 import io.music_assistant.client.ui.compose.common.rememberExtractedColorsSource
 import io.music_assistant.client.ui.compose.home.HomeScreenViewModel
 import io.music_assistant.client.ui.theme.AppTheme
+import io.music_assistant.client.utils.KeepScreenOn
 import org.koin.compose.koinInject
 
 /** Shows the [PlayScreen] over the whole app while [visible], with the data of [player]. */
@@ -68,6 +69,8 @@ private fun PlayScreenContent(
             remember(queueId, key) { viewModel.waveform(queueId, key) }.collectAsStateWithLifecycle().value.dataOrNull
         }
     }
+    // The TV starts its screen saver over the picture otherwise.
+    KeepScreenOn(host.onTv && player.player.isPlaying)
     val positionKey = player.positionKey
     PlayScreen(
         player = player,
@@ -77,6 +80,7 @@ private fun PlayScreenContent(
         positionFlow = remember(positionKey) { positionKey?.let(viewModel::observePosition) },
         waveform = waveform,
         chapterProgressEnabled = chapterProgress,
+        onTv = host.onTv,
         playerAction = viewModel::playerAction,
         onStyleChange = settings::setVisualizerStyle,
         onShowQueue = onShowQueue,

@@ -9,8 +9,8 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
-/** The play screen of the car build. Load it after [androidModule], because it replaces the audio sink. */
-fun playScreenModule() = module {
+/** The play screen of the car build and the TV build ([onTv]). Load it after [androidModule], because it replaces the audio sink. */
+fun playScreenModule(onTv: Boolean = false) = module {
     single { SpectrumTapSink(AudioTrackSink(androidContext(), sendspinClock), sendspinClock) } bind AudioSink::class
-    single { PlayScreenHost(get<SpectrumTapSink>()) }
+    single { PlayScreenHost(get<SpectrumTapSink>(), onTv) }
 }
