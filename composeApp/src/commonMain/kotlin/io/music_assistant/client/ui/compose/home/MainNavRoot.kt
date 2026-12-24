@@ -511,6 +511,8 @@ fun MainNavigationRoot(
             trailingItem = playSelectionItem.takeUnless { playerPageExpanded },
             playbackItems = if (playerPageExpanded) emptyList() else playbackItems,
             showNavigation = !playerPageExpanded,
+            // The car screen is small, and the labels take a third of it.
+            iconsOnly = onCarDisplay,
             drawerState = drawerState,
             menuLabel = stringResource(Res.string.nav_menu),
             moreLabel = stringResource(Res.string.cd_more),
@@ -539,6 +541,7 @@ fun MainNavigationRoot(
                                         providerViewModel = providerViewModel,
                                         queueDjViewModel = queueDjViewModel,
                                         expanded = expanded,
+                                        queueOnly = playScreenPlayer != null,
                                         onClose = closePlayer,
                                         contentPadding = contentPadding,
                                         toastState = toastState,

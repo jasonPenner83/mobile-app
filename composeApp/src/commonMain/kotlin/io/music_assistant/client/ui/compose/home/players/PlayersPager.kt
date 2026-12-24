@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -56,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -80,6 +82,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -225,6 +228,8 @@ fun PlayersPager(
     providerViewModel: ProviderViewModel,
     queueDjViewModel: QueueDjViewModel,
     expanded: Boolean,
+    // The expanded page is the queue with a small player, because the large one is the play screen.
+    queueOnly: Boolean = false,
     onClose: () -> Unit,
     contentPadding: PaddingValues,
     toastState: ToastState,
@@ -590,6 +595,7 @@ fun PlayersPager(
                                 allPlayers = playerDataList,
                                 moveToPlayer = moveToPlayer,
                                 isWideScreen = isWideScreen,
+                                queueOnly = queueOnly,
                                 sendspinState = state.sendspinState,
                                 isQueueExpanded = isQueueExpanded,
                                 onExpandQueue = { isQueueExpanded = it },
@@ -726,6 +732,7 @@ private fun ExpandedPlayerPage(
     allPlayers: List<PlayerData>,
     moveToPlayer: (String) -> Unit,
     isWideScreen: Boolean,
+    queueOnly: Boolean = false,
     sendspinState: PlayerState?,
     isQueueExpanded: Boolean,
     onExpandQueue: (Boolean) -> Unit,
@@ -832,6 +839,23 @@ private fun ExpandedPlayerPage(
                 }
             }
         }
+        val badges = @Composable {
+            PlayerBadgesRow(
+                player = player,
+                tint = colors.controlTint,
+                onSleepTimerClick = onSleepTimerButton,
+                repeatLocksAutoplay = repeatLocksAutoplay,
+                onToggleAutoplay = { current ->
+                    playerAction(player, PlayerAction.ToggleDontStopTheMusic(current = current))
+                },
+                onToggleCrossfade = { current ->
+                    playerAction(player, PlayerAction.ToggleCrossfade(current = current))
+                },
+                keepScreenOn = keepScreenOn,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                showToast = showToast,
+            )
+        }
         Column(
             modifier = Modifier
                 .padding(vertical = 4.dp)
@@ -850,13 +874,17 @@ private fun ExpandedPlayerPage(
                     }
                 },
                 center = {
-                    PlayerSelectionButton(
-                        player = player,
-                        controlTint = colors.controlTint,
-                        sendSpinState = sendspinState,
-                        onSelectPlayer = onSelectPlayer,
-                        onGroup = onGroup,
-                    )
+                    if (queueOnly) {
+                        Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) { badges() }
+                    } else {
+                        PlayerSelectionButton(
+                            player = player,
+                            controlTint = colors.controlTint,
+                            sendSpinState = sendspinState,
+                            onSelectPlayer = onSelectPlayer,
+                            onGroup = onGroup,
+                        )
+                    }
                 },
                 end = {
                     PlayerOverflowMenu(
@@ -884,22 +912,51 @@ private fun ExpandedPlayerPage(
 
             // Status badges live on their own fixed-height row so appearing/disappearing
             // badges never reflow the player below, and so they never compete with the
-            // player name for width.
-            PlayerBadgesRow(
-                player = player,
-                tint = colors.controlTint,
-                onSleepTimerClick = onSleepTimerButton,
-                repeatLocksAutoplay = repeatLocksAutoplay,
-                onToggleAutoplay = { current ->
-                    playerAction(player, PlayerAction.ToggleDontStopTheMusic(current = current))
-                },
-                onToggleCrossfade = { current ->
-                    playerAction(player, PlayerAction.ToggleCrossfade(current = current))
-                },
-                keepScreenOn = keepScreenOn,
-                onToggleKeepScreenOn = onToggleKeepScreenOn,
-                showToast = showToast,
-            )
+            // player name for width. The queue-only page has the name in its small player.
+            if (!queueOnly) badges()
+
+            if (queueOnly) {
+                Queue(
+                    modifier = Modifier.weight(1f),
+                    queue = player.queue,
+                    onGoToLibrary = onClose,
+                    isQueueExpanded = true,
+                    isCurrentPage = isCurrentPage,
+                    contentPadding = contentPadding,
+                    queueAction = queueAction,
+                    onViewport = onQueueViewport,
+                    onAddToPlaylist = onAddToPlaylist,
+                    livePositionFlow = livePositionFlow,
+                    repeatLocksAutoplay = repeatLocksAutoplay,
+                    onOpenItem = navigateAndClose,
+                    onChapterClick = { chapter ->
+                        playerAction(player, PlayerAction.SeekTo(chapterSeekSeconds(chapter.start)))
+                    },
+                )
+                Surface(
+                    modifier = Modifier
+                        .testTag(QueuePlayerSemantics.TAG)
+                        .padding(horizontal = 8.dp)
+                        .padding(bottom = 4.dp),
+                    onClick = onClose,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    CompactPlayerItem(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        item = player,
+                        artworkIcon = DeviceAudioIcon.takeIf { playsDeviceAudio },
+                        colors = colors,
+                        playerAction = playerAction,
+                        onSelectPlayer = onSelectPlayer,
+                        sendSpinState = sendspinState,
+                        chapterProgressEnabled = chapterProgressEnabled,
+                        livePositionFlow = livePositionFlow,
+                        onGroup = onGroup,
+                    )
+                }
+                return@Column
+            }
 
             AnimatedVisibility(
                 visible = isQueueExpanded,
@@ -1165,6 +1222,10 @@ private fun ExpandedPlayerPage(
             }
         }
     }
+}
+
+object QueuePlayerSemantics {
+    const val TAG = "QueuePlayer"
 }
 
 @Composable

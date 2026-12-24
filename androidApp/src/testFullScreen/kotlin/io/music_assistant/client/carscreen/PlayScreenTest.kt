@@ -1,13 +1,19 @@
 package io.music_assistant.client.carscreen
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.data.model.server.PlayerState
@@ -18,13 +24,17 @@ import io.music_assistant.client.support.ServerMediaItemFixtures
 import io.music_assistant.client.support.ServerPlayerFixtures
 import io.music_assistant.client.support.get
 import io.music_assistant.client.support.rules.createTestRuleChain
+import io.music_assistant.client.ui.compose.home.players.FullPlayerSemantics
+import io.music_assistant.client.ui.compose.home.players.QueuePlayerSemantics
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenSemantics
 import io.music_assistant.client.ui.compose.home.players.playscreen.SpectrumSource
+import kotlin.test.assertEquals
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.action_pause
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_close
+import musicassistantclient.composeapp.generated.resources.nav_search
 import musicassistantclient.composeapp.generated.resources.queue_label
 import org.junit.Before
 import org.junit.Rule
@@ -35,7 +45,6 @@ import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.koin.java.KoinJavaComponent.inject
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /** The play screen over the real app, with a fake server. */
 @RunWith(AndroidJUnit4::class)
@@ -103,6 +112,35 @@ class PlayScreenTest {
         composeTestRule.onNode(hasContentDescription(Res.string.cd_close.get()) and inPlayScreen()).performClick()
         assertPlayScreen(shown = false)
         composeTestRule.onNodeWithContentDescription("Collapse").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the queue has a small player that leads back to the play screen`() {
+        val next = ServerMediaItemFixtures.track(name = "Leek Lullaby")
+        openPlayScreen()
+        serviceClient.enqueueOnServer(player, next)
+
+        composeTestRule.onNode(hasContentDescription(Res.string.queue_label.get()) and inPlayScreen()).performClick()
+        composeTestRule.waitUntil("the queue shows the next track") {
+            composeTestRule.onAllNodes(hasLabel(next.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag(FullPlayerSemantics.ARTWORK_TAG).assertDoesNotExist()
+
+        // The middle of the bar is the Pause button.
+        composeTestRule.onNodeWithTag(QueuePlayerSemantics.TAG).performTouchInput { click(percentOffset(0.1f, 0.5f)) }
+        assertPlayScreen(shown = true)
+    }
+
+    @Test
+    fun `the car screen has a side bar of icons`() {
+        val search = Res.string.nav_search.get()
+        composeTestRule.onNodeWithText(search).assertExists()
+
+        host.setOnCarDisplay(true)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(search).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(search).performClick()
+        composeTestRule.onNodeWithContentDescription(search).assertIsSelected()
     }
 
     @Test

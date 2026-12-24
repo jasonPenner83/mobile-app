@@ -447,8 +447,8 @@ actual class PlatformFeature {
   keeps the plain track.
 - **Play screen**: the car build (`fullScreen`) loads `playScreenModule`, which binds `PlayScreenHost` and wraps
   the `AudioSink` in `SpectrumTapSink`. No other build binds them, so they have no play screen. `MainNavRoot`
-  shows `PlayScreenOverlay` in place of the expanded player while the app is on the car display. See
-  `docs/FULL-SCREEN-CAR.md`.
+  shows `PlayScreenOverlay` in place of the expanded player while the app is on the car display. There,
+  the side bar is an `IconRail` and the queue page has a small player only. See `docs/FULL-SCREEN-CAR.md`.
 - **Timeline labels**: in the expanded player, an audiobook with chapters shows a chapter pill beside the
   speed badge. The pill sets the server preference `audiobook_chapter_progress` with
   `UserPreferences.setChapterProgress`. The web frontend uses the same preference. The preference also
