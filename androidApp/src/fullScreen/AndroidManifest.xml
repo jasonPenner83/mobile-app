@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Music Assistant Full Screen: the phone app as an Android Auto parked app, installed next to
+     the normal Music Assistant. CAR_LAUNCHER and appCategory="video" are what Android Auto lists.
+     It skips apps that also declare a car app, so the Android Auto media pieces are removed here;
+     the normal app keeps them. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:name=".carscreen.FullScreenApplication"
+        android:appCategory="video"
+        tools:replace="android:name">
+        <meta-data
+            android:name="android.app.category"
+            tools:node="remove" />
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            tools:node="remove" />
+        <service
+            android:name="io.music_assistant.client.services.AndroidAutoPlaybackService"
+            tools:node="remove" />
+        <provider
+            android:name="io.music_assistant.client.auto.AndroidAutoArtworkProvider"
+            tools:node="remove" />
+        <activity
+            android:name="io.music_assistant.client.VoicePlayDispatchActivity"
+            tools:node="remove" />
+
+        <!-- Replaced whole, so app links and voice shortcuts stay with the normal app. The sign-in
+             callback stays, because this install signs in by itself. -->
+        <activity
+            android:name="io.music_assistant.client.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|mnc|colorMode|density|fontScale|fontWeightAdjustment|keyboard|layoutDirection|locale|mcc|navigation|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            tools:node="replace">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="musicassistant"
+                    android:host="auth"
+                    android:path="/callback" />
+            </intent-filter>
+        </activity>
+
+        <!-- Shizuku installs updates with a Play Store installer record, which Android Auto needs. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    </application>
+</manifest>

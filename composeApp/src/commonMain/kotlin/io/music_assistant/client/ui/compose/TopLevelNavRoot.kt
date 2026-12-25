@@ -26,10 +26,12 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.auth.AuthenticationManager
 import io.music_assistant.client.connection.ServerSwitcher
+import io.music_assistant.client.data.display.TvDisplay
 import io.music_assistant.client.ui.compose.common.AutoLoginSplash
 import io.music_assistant.client.ui.compose.common.ConnectionStatusOverlay
 import io.music_assistant.client.ui.compose.common.ServerSwitchDialog
 import io.music_assistant.client.ui.compose.home.MainNavigationRoot
+import io.music_assistant.client.ui.compose.home.players.playscreen.TvDisplayScreen
 import io.music_assistant.client.ui.compose.nav.exitApp
 import io.music_assistant.client.ui.compose.settings.ConnectScreen
 import io.music_assistant.client.ui.compose.settings.SettingsNavRoot
@@ -42,6 +44,7 @@ import io.music_assistant.client.utils.origin
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 
 @Composable
@@ -49,6 +52,8 @@ fun TopLevelNavRoot(modifier: Modifier = Modifier) {
     val serviceClient: ServiceClient = koinInject()
     val authManager: AuthenticationManager = koinInject()
     val serverSwitcher: ServerSwitcher = koinInject()
+    // The TV build shows what the server sends to it, and has no library.
+    val tvDisplay = currentKoinScope().getOrNull<TvDisplay>()
     val sessionState by serviceClient.sessionState.collectAsStateWithLifecycle()
 
     // Cold-launch splash overlay during silent auto-login. Once dismissed (auth resolved
@@ -208,9 +213,8 @@ fun TopLevelNavRoot(modifier: Modifier = Modifier) {
                 }
 
                 entry<Nav.Main> {
-                    MainNavigationRoot(
-                        goToSettings = { backStack.add(Nav.Settings) },
-                    )
+                    tvDisplay?.let { TvDisplayScreen(it) }
+                        ?: MainNavigationRoot(goToSettings = { backStack.add(Nav.Settings) })
                 }
 
                 entry<Nav.Settings> {

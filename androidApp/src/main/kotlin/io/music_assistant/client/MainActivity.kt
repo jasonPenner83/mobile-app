@@ -1,11 +1,15 @@
 package io.music_assistant.client
 
+import android.app.Activity
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -46,13 +50,7 @@ class MainActivity : ComponentActivity() {
         // manifest declares no screenOrientation, so re-applying this live only
         // triggers a configuration change the activity already handles itself.
         settings.allowLandscapeOnAllDevices.asLiveData()
-            .observe(this) { allowLandscape ->
-                requestedOrientation = if (!allowLandscape && isCompactDevice()) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            }
+            .observe(this) { applyOrientation(it) }
 
         // Provide OAuthHandler to AuthenticationManager
         authManager.oauthHandler = oauthHandler
@@ -84,8 +82,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The activity stays alive when it moves between the phone and a car display.
+        applyOrientation(settings.allowLandscapeOnAllDevices.value)
+    }
+
+    private fun applyOrientation(allowLandscape: Boolean) {
+        requestedOrientation = if (!allowLandscape && isCompactDevice() && !isOnSecondaryDisplay()) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // A 1080p TV reports a smallest width of 540 dp, and it cannot turn.
     private fun isCompactDevice() =
-        resources.configuration.smallestScreenWidthDp <= COMPACT_DEVICE_WIDTH
+        resources.configuration.smallestScreenWidthDp <= COMPACT_DEVICE_WIDTH &&
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -157,4 +171,11 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val COMPACT_DEVICE_WIDTH = 600
     }
+}
+
+/** Whether the activity is on a display other than the phone's own, such as the car screen. */
+@Suppress("DEPRECATION")
+internal fun Activity.isOnSecondaryDisplay(): Boolean {
+    val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+    return display != null && display.displayId != Display.DEFAULT_DISPLAY
 }

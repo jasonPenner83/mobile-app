@@ -132,3 +132,9 @@
 # ---------------------------------------------------------------------------
 -keep class com.russhwolf.settings.** { *; }
 -dontwarn com.russhwolf.settings.**
+
+# ---------------------------------------------------------------------------
+# Shizuku (fullScreen build only). FullScreenUpdater calls the hidden newProcess by reflection.
+# ---------------------------------------------------------------------------
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }

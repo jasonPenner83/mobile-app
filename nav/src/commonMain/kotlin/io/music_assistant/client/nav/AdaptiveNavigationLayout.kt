@@ -105,6 +105,8 @@ fun AdaptiveNavigationBarLayout(
     showNavigation: Boolean = true,
     // The drawer of the narrow layout. The wide layout shows the rail and ignores it.
     drawerState: DrawerState = rememberDrawerState(DrawerValue.Closed),
+    // Shows the rail of the wide layout as a narrow strip of icons, without the edit mode.
+    iconsOnly: Boolean = false,
     navigationBarHeight: Dp = 64.dp,
     maxNavigationBarItems: Int = 2,
     menuLabel: String,
@@ -133,6 +135,7 @@ fun AdaptiveNavigationBarLayout(
             trailingItem = trailingItem,
             playbackItems = playbackItems,
             showNavigation = showNavigation,
+            iconsOnly = iconsOnly,
             editState = editState,
             maxNavigationBarItems = maxNavigationBarItems,
             moreLabel = moreLabel,
@@ -163,6 +166,7 @@ private fun RailLayout(
     trailingItem: NavigationItem?,
     playbackItems: List<PlaybackItem>,
     showNavigation: Boolean,
+    iconsOnly: Boolean,
     editState: EditableListState?,
     maxNavigationBarItems: Int,
     moreLabel: String,
@@ -174,7 +178,9 @@ private fun RailLayout(
     val verticalBarArea = deviceChrome.verticalBarArea
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth()) {
-            if (showNavigation) {
+            if (showNavigation && iconsOnly) {
+                IconRail(sections)
+            } else if (showNavigation) {
                 WideNavigationRail(
                     modifier = Modifier.width(fold?.start ?: 280.dp),
                     state = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Expanded),

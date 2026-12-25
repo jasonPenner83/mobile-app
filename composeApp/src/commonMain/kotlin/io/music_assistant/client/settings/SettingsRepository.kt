@@ -623,6 +623,27 @@ class SettingsRepository(
         _timelineEndLabel.update { label }
     }
 
+    private val _visualizerStyle = MutableStateFlow(
+        settings.getStringOrNull("visualizer_style")
+            ?.let { name -> VisualizerStyle.entries.firstOrNull { it.name == name } }
+            ?: VisualizerStyle.RING,
+    )
+    val visualizerStyle = _visualizerStyle.asStateFlow()
+
+    fun setVisualizerStyle(style: VisualizerStyle) {
+        settings.putString("visualizer_style", style.name)
+        _visualizerStyle.update { style }
+    }
+
+    /** Whether each song gets another visualizer. */
+    private val _visualizerMix = MutableStateFlow(settings.getBoolean("visualizer_mix", false))
+    val visualizerMix = _visualizerMix.asStateFlow()
+
+    fun setVisualizerMix(mix: Boolean) {
+        settings.putBoolean("visualizer_mix", mix)
+        _visualizerMix.update { mix }
+    }
+
     // The last tab of the announcement dialog, so a user who always speaks opens on Speak.
     private val _announcementMode = MutableStateFlow(
         settings.getStringOrNull("announcement_mode")

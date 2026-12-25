@@ -38,6 +38,8 @@ import io.music_assistant.client.ui.compose.common.ProvideGrantedScopes
 import io.music_assistant.client.ui.compose.common.ProvidePlayMediaSupport
 import io.music_assistant.client.ui.compose.common.ProvideTapSettings
 import io.music_assistant.client.ui.compose.common.dismissKeyboardOnTap
+import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
+import io.music_assistant.client.ui.compose.home.players.playscreen.ProvideRemoteFocus
 import io.music_assistant.client.ui.compose.nav.exitApp
 import io.music_assistant.client.ui.theme.AccentColor
 import io.music_assistant.client.ui.theme.AppTheme
@@ -58,19 +60,20 @@ import musicassistantclient.composeapp.generated.resources.schema_incompatible_d
 import musicassistantclient.composeapp.generated.resources.server_too_old_dialog_message
 import musicassistantclient.composeapp.generated.resources.server_too_old_dialog_title
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 
 @Composable
-private fun AppLifecycleObserver() {
+private fun AppLifecycleObserver(staysConnected: Boolean) {
     val serviceClient: ServiceClient = koinInject()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> serviceClient.onAppForeground()
-                Lifecycle.Event.ON_STOP -> serviceClient.onAppBackground()
+                Lifecycle.Event.ON_STOP -> if (!staysConnected) serviceClient.onAppBackground()
                 else -> {}
             }
         }
@@ -88,10 +91,12 @@ private fun AppLifecycleObserver() {
 @OptIn(KoinExperimentalAPI::class)
 @Composable
 fun App(deviceChrome: DeviceChrome = DeviceChrome.None) {
-    AppLifecycleObserver()
+    val onTv = currentKoinScope().getOrNull<PlayScreenHost>()?.onTv == true
+    // The server can show something on a TV at any time.
+    AppLifecycleObserver(staysConnected = onTv)
     val themeViewModel = koinViewModel<ThemeViewModel>()
     val accent = themeViewModel.accentColor.collectAsStateWithLifecycle(AccentColor.DEFAULT)
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = onTv || isSystemInDarkTheme()
     SystemAppearance(isDarkTheme = darkTheme)
     ProvideDynamicTypeFontScale {
         AppTheme(darkTheme = darkTheme, accent = accent.value) {
@@ -108,7 +113,7 @@ fun App(deviceChrome: DeviceChrome = DeviceChrome.None) {
                         ProvideDislikeSupport {
                             ProvidePlayMediaSupport {
                                 ProvideTapSettings {
-                                    TopLevelNavRoot()
+                                    ProvideRemoteFocus(onTv) { TopLevelNavRoot() }
                                 }
                             }
                         }

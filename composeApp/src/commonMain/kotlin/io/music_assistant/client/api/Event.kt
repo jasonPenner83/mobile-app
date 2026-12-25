@@ -6,6 +6,8 @@ package io.music_assistant.client.api
 import co.touchlab.kermit.Logger
 import io.music_assistant.client.data.model.server.EventType
 import io.music_assistant.client.data.model.server.events.CoreStateUpdatedEvent
+import io.music_assistant.client.data.model.server.events.DashboardHideEvent
+import io.music_assistant.client.data.model.server.events.DashboardShowEvent
 import io.music_assistant.client.data.model.server.events.Event
 import io.music_assistant.client.data.model.server.events.FavoriteUpdatedEvent
 import io.music_assistant.client.data.model.server.events.GenericEvent
@@ -56,6 +58,8 @@ data class Event(
             EventType.MEDIA_ITEM_DELETED -> myJson.decodeFromJsonElement<MediaItemDeletedEvent>(json)
             EventType.MEDIA_ITEM_PLAYED -> myJson.decodeFromJsonElement<MediaItemPlayedEvent>(json)
             EventType.MEDIA_ITEM_UPDATED -> myJson.decodeFromJsonElement<MediaItemUpdatedEvent>(json)
+            EventType.DASHBOARD_HIDE -> myJson.decodeFromJsonElement<DashboardHideEvent>(json)
+            EventType.DASHBOARD_SHOW -> myJson.decodeFromJsonElement<DashboardShowEvent>(json)
             EventType.FAVORITE_UPDATED -> myJson.decodeFromJsonElement<FavoriteUpdatedEvent>(json)
             EventType.PLAYER_ADDED -> myJson.decodeFromJsonElement<PlayerAddedEvent>(json)
             EventType.PLAYER_REMOVED -> myJson.decodeFromJsonElement<PlayerRemovedEvent>(json)
@@ -70,6 +74,8 @@ data class Event(
             EventType.ALL,
             EventType.AUTH_SESSION,
             EventType.CONNECTED,
+            EventType.DASHBOARDS_UPDATED,
+            EventType.DASHBOARD_SESSIONS_UPDATED,
             EventType.DISCONNECTED,
             EventType.DSP_PRESETS_UPDATED,
             EventType.MUSIC_SYNC_COMPLETED,

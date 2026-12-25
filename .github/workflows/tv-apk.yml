@@ -1,0 +1,87 @@
+# Music Assistant TV: a display and a speaker of the server (src/tv, docs/ANDROID-TV.md).
+# Each push publishes the APK to the "ma-tv-latest" pre-release. The build fails if the APK has another
+# signing key, because an update then does not install over the last build.
+name: TV APK
+
+on:
+  push:
+    branches: [ claude/android-tv-visuals ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tv-apk
+  cancel-in-progress: true
+
+env:
+  EXPECTED_CERT_SHA256: 3db57d61f4ea5ce0b0b2935539103dc6faed32d44ca84c5c98ed78193ec2dc18
+  APK: Music-Assistant-TV.apk
+  RELEASE: ma-tv-latest
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Test the TV code
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:testTvUnitTest --tests 'io.music_assistant.client.tv.*'
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:assembleTv -PtvBuild=${{ github.run_number }}
+      - name: Check the signing key and the manifest
+        run: |
+          mkdir -p out
+          cp androidApp/build/outputs/apk/tv/*.apk "out/$APK"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          got=$("$tools/apksigner" verify --print-certs "out/$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          test "$got" = "$EXPECTED_CERT_SHA256" || { echo "::error::Signed with $got"; exit 1; }
+          "$tools/aapt2" dump badging "out/$APK" > badging.txt
+          grep '^package:' badging.txt
+          grep '^leanback-launchable-activity:' badging.txt
+          grep '^native-code:' badging.txt | grep arm64-v8a | grep armeabi-v7a
+          ! grep "^  uses-feature: name='android.hardware.touchscreen'" badging.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ma-tv-${{ github.run_number }}
+          path: out/*
+
+  publish:
+    needs: [ test, build ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ma-tv-${{ github.run_number }}
+          path: out
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || \
+            gh release create "$RELEASE" --prerelease --target "$GITHUB_SHA" \
+              --title "Music Assistant TV (latest build)" --notes "Latest build."
+          gh release upload "$RELEASE" "out/$APK" --clobber
+          gh release edit "$RELEASE" --notes "Build ${{ github.run_number }} (${GITHUB_SHA::7}) for Android TV. Sideload the APK; a later build installs over it."

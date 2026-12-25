@@ -61,6 +61,7 @@ fun PlayerControls(
     playerAction: (PlayerData, PlayerAction) -> Unit,
     showAdditionalButtons: Boolean = true,
     mainButtonSize: Dp,
+    mainButtonModifier: Modifier = Modifier,
     showSkip: Boolean = true,
     showSkipBack: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.primary,
@@ -133,7 +134,7 @@ fun PlayerControls(
 
         if (playerData.pendingPlay && !player.isPlaying) {
             IconButton(
-                modifier = Modifier
+                modifier = mainButtonModifier
                     .size(mainButtonSize),
                 onClick = { playerAction(playerData, PlayerAction.Pause) },
                 enabled = playerEnabled && buttonsEnabled,
@@ -153,6 +154,7 @@ fun PlayerControls(
                     icon = main.button.icon,
                     tint = tint,
                     size = mainButtonSize,
+                    modifier = mainButtonModifier,
                     enabled = main.enabled,
                     contentDescription = stringResource(main.button.label),
                 ) { playerAction(playerData, main.action) }
@@ -215,13 +217,14 @@ fun PlayerControls(
 private fun ActionButton(
     icon: ImageVector,
     size: Dp,
+    modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
     contentDescription: String? = null,
     onClick: () -> Unit,
 ) {
     IconButton(
-        modifier = Modifier
+        modifier = modifier
             .alphaOn(enabled)
             .size(size),
         onClick = onClick,

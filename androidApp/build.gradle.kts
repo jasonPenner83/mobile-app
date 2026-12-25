@@ -1,3 +1,4 @@
+import com.android.build.api.variant.HostTestBuilder
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -33,6 +34,14 @@ android {
     signingConfigs {
         create("selfSigned") {
             storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+
+        // Committed on purpose: every build must have the same key, or updates do not install.
+        create("fullScreen") {
+            storeFile = rootProject.file("ci/fullscreen.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -75,6 +84,22 @@ android {
             )
             signingConfig = signingConfigs.getByName("selfSigned")
         }
+
+        // Music Assistant Full Screen: the phone app as an Android Auto parked app, installed next
+        // to the normal app. See src/fullScreen and docs/FULL-SCREEN-CAR.md.
+        create("fullScreen") {
+            initWith(getByName("selfSignedRelease"))
+            applicationIdSuffix = ".fullscreen"
+            signingConfig = signingConfigs.getByName("fullScreen")
+        }
+
+        // Music Assistant TV: the phone app for Android TV, with the play screen of the car build.
+        // See src/tv and docs/ANDROID-TV.md.
+        create("tv") {
+            initWith(getByName("selfSignedRelease"))
+            applicationIdSuffix = ".tv"
+            signingConfig = signingConfigs.getByName("fullScreen")
+        }
     }
 
     // ABI splits for the GitHub-distributed APK only. Harmless to the Play AAB:
@@ -84,7 +109,8 @@ android {
         abi {
             isEnable = gradle.startParameter.taskNames.any {
                 it.contains("assembleRelease", ignoreCase = true) ||
-                    it.contains("SelfSignedRelease", ignoreCase = true)
+                    it.contains("SelfSignedRelease", ignoreCase = true) ||
+                    it.contains("FullScreen", ignoreCase = true)
             }
             reset()
             include("arm64-v8a")
@@ -127,6 +153,8 @@ dependencies {
     implementation(libs.androidx.car.app)
     implementation(libs.coil)
     implementation(libs.kermit)
+    "fullScreenImplementation"(libs.shizuku.api)
+    "fullScreenImplementation"(libs.shizuku.provider)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -190,9 +218,35 @@ val generateLocalesConfig = tasks.register<GenerateLocalesConfig>("generateLocal
     resourcesDir.set(rootProject.layout.projectDirectory.dir("composeApp/src/commonMain/composeResources"))
     baseLanguage.set("en")
     outputDir.set(layout.buildDirectory.dir("generated/res/localesConfig"))
+    // That task writes its icon font into the same directory.
+    dependsOn(":composeApp:generateMdiResources")
 }
 
 androidComponents {
+    // Unit tests run for the debug build only by default. src/testFullScreen and src/testTv need their own.
+    listOf("fullScreen", "tv").forEach { type ->
+        beforeVariants(selector().withBuildType(type)) { variant ->
+            variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+        }
+    }
+    onVariants(selector().withBuildType("tv")) { variant ->
+        // Both ARM kinds, because the small SHIELD runs 32-bit apps only. No abiFilters here: they
+        // fail the configuration of every build that has the ABI splits on.
+        variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
+        val build = providers.gradleProperty("tvBuild").map(String::toInt).orElse(1)
+        variant.outputs.forEach { output ->
+            output.versionCode.set(build)
+            output.versionName.set(build.map { "$appVersionName-tv.$it" })
+        }
+    }
+    // The in-app updater compares this number with version.txt of the release.
+    onVariants(selector().withBuildType("fullScreen")) { variant ->
+        val build = providers.gradleProperty("fullScreenBuild").map(String::toInt).orElse(1)
+        variant.outputs.forEach { output ->
+            output.versionCode.set(build)
+            output.versionName.set(build.map { "$appVersionName-fullscreen.$it" })
+        }
+    }
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(
             generateLocalesConfig,

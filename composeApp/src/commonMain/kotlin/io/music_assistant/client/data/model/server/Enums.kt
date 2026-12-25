@@ -135,6 +135,19 @@ enum class EventType {
     @SerialName("music_sync_completed")
     MUSIC_SYNC_COMPLETED,
 
+    @SerialName("dashboard_show")
+    DASHBOARD_SHOW,
+
+    @SerialName("dashboard_hide")
+    DASHBOARD_HIDE,
+
+    // The lists that a client which starts a dashboard shows. The TV build only receives one.
+    @SerialName("dashboards_updated")
+    DASHBOARDS_UPDATED,
+
+    @SerialName("dashboard_sessions_updated")
+    DASHBOARD_SESSIONS_UPDATED,
+
     @SerialName("auth_session")
     AUTH_SESSION,
 

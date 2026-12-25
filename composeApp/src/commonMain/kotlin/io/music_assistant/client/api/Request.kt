@@ -12,6 +12,7 @@ import io.music_assistant.client.data.model.client.items.MarkableItem
 import io.music_assistant.client.data.model.server.DspConfig
 import io.music_assistant.client.data.model.server.ListSort
 import io.music_assistant.client.data.model.server.PlaylistMatchPolicy
+import io.music_assistant.client.data.model.server.ServerDashboardSession
 import io.music_assistant.client.data.model.server.ServerMediaItem
 import io.music_assistant.client.data.model.server.SleepTimerMode
 import io.music_assistant.client.data.model.server.SortWire
@@ -259,6 +260,21 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             command = APICommands.CONFIG_PLAYERS_GET,
             args = buildJsonObject {
                 put("player_id", JsonPrimitive(playerId))
+            },
+        )
+
+        /** Lists [playerId], which the server hides by default, for every user and in Home Assistant. */
+        fun listForEveryone(playerId: String) = Request(
+            command = APICommands.CONFIG_PLAYERS_SAVE,
+            args = buildJsonObject {
+                put("player_id", JsonPrimitive(playerId))
+                put(
+                    "values",
+                    buildJsonObject {
+                        put("hide_in_ui", JsonPrimitive(false))
+                        put("expose_player_to_ha", JsonPrimitive(true))
+                    },
+                )
             },
         )
 
@@ -1416,6 +1432,19 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
         fun url() = Request(command = APICommands.PARTY_URL)
 
         fun config() = Request(command = APICommands.PARTY_CONFIG)
+    }
+
+    /** This device as a display of the server ("Show dashboard" in the web frontend), from server 2.11. */
+    data object Dashboard {
+        /** The registration ends with the connection that made it. */
+        fun register(dashboardId: String, name: String) = Request(
+            command = APICommands.DASHBOARD_REGISTER,
+            args = buildJsonObject {
+                put("dashboard_id", JsonPrimitive(dashboardId))
+                put("name", JsonPrimitive(name))
+                put("supported_types", JsonArray(listOf(JsonPrimitive(ServerDashboardSession.NOW_PLAYING))))
+            },
+        )
     }
 
     data object Builtin {

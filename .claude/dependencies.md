@@ -37,6 +37,7 @@
 - **QRose encoder** (`qrose-encoder-matrix` 1.3.1) - Makes the QR bit matrix of the party invite. It has no Compose dependency. `QrCode` draws the matrix.
 - **Reorderable** (3.1.0) - Drag-drop list reordering
 - **EasyQRScan** (0.7.1) - QR code scanner
+- **Shizuku** (13.1.5) - Installs updates of the `fullScreen` build (`FullScreenUpdater`). It is in that build type only. See `docs/FULL-SCREEN-CAR.md`.
 - **mDNS** - No library. Server discovery uses the platform API: `NsdManager` on Android, `NWBrowser` (`MassServiceBrowser.swift`) on iOS.
 
 ## Build
