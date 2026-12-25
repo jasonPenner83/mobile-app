@@ -67,7 +67,6 @@ internal fun PlayScreenContent(
     viewModel: HomeScreenViewModel,
     onShowQueue: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
-    onSettings: (() -> Unit)? = null,
 ) {
     val settings: SettingsRepository = koinInject()
     val style by settings.visualizerStyle.collectAsStateWithLifecycle()
@@ -106,7 +105,6 @@ internal fun PlayScreenContent(
         },
         onShowQueue = onShowQueue,
         onClose = onClose,
-        onSettings = onSettings,
     )
 }
 

@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 /**
  * The [PlayScreen] under a TV remote. The buttons hide while music plays and nobody presses a key, and
  * the first press only brings them back. The focus starts on [mainButton] and stays in the play screen.
+ * Compose uses the Back key to leave a group of buttons, so the play screen has to take that key itself.
  */
 @Stable
 internal class RemoteControl {

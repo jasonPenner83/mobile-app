@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -44,7 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.action_pause
-import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
+import musicassistantclient.composeapp.generated.resources.cd_choose_visualizer
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -86,7 +87,7 @@ class TvDisplayScreenTest {
         serviceClient.schemaVersion = SERVER_2_11_SCHEMA
         loadKoinModules(
             module {
-                single { PlayScreenHost(FakeSpectrum, onTv = true) }
+                single { PlayScreenHost(FakeSpectrum(), onTv = true) }
                 single<TvOpener> { opener }
                 single {
                     val dataSource = get<MainDataSource>()
@@ -159,22 +160,53 @@ class TvDisplayScreenTest {
 
         repeat(6) { press(KeyEvent.KEYCODE_DPAD_UP) }
         composeTestRule.onNode(isFocused() and inPlayScreen()).assertExists()
-        val before = settings.visualizerStyle.value
-        composeTestRule.onNode(
-            hasContentDescription(Res.string.cd_change_visualizer.get()) and inPlayScreen(),
-        ).assertExists()
-        // The top row has the visualizer and the settings.
         var steps = 0
-        while (settings.visualizerStyle.value == before && steps++ < 4) {
-            if (visualizerFocused()) press(KeyEvent.KEYCODE_DPAD_CENTER) else press(KeyEvent.KEYCODE_DPAD_LEFT)
-        }
-        assertEquals(before.next(), settings.visualizerStyle.value)
-        settings.setVisualizerStyle(VisualizerStyle.BARS)
-        advance(HIDDEN_AFTER_MS)
-        screenshot("bars")
-        settings.setVisualizerStyle(VisualizerStyle.WAVES)
+        while (!focused(Res.string.cd_choose_visualizer.get()) && steps++ < 4) press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
         advance(FADE_MS)
-        screenshot("waves")
+        // The list opens on the style of now.
+        composeTestRule.onNode(hasText("Ring") and inPlayScreen()).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(VisualizerStyle.BARS, settings.visualizerStyle.value)
+        screenshot("picker")
+
+        press(KeyEvent.KEYCODE_BACK)
+        advance(FADE_MS)
+        composeTestRule.onNode(hasText("Ring")).assertDoesNotExist()
+        composeTestRule.onNode(hasContentDescription(Res.string.action_pause.get()) and inPlayScreen())
+            .assertIsFocused()
+        assertEquals(0, opener.left)
+    }
+
+    @Test
+    fun `back leaves the app from the picture and from the waiting screen`() {
+        press(KeyEvent.KEYCODE_BACK)
+        assertEquals(1, opener.left)
+
+        advance(HIDDEN_AFTER_MS)
+        press(KeyEvent.KEYCODE_BACK)
+        assertEquals(2, opener.left, "Also while the buttons are hidden")
+
+        serviceClient.hideDashboard(DISPLAY)
+        advance(FADE_MS)
+        press(KeyEvent.KEYCODE_BACK)
+        assertEquals(3, opener.left)
+
+        opener.canOpen.value = false
+        advance(FADE_MS)
+        press(KeyEvent.KEYCODE_BACK)
+        assertEquals(4, opener.left)
+    }
+
+    @Test
+    fun `draws each visualizer`() {
+        VisualizerStyle.entries.forEach {
+            settings.setVisualizerStyle(it)
+            advance(HIDDEN_AFTER_MS)
+            composeTestRule.onNode(hasTestTag(PlayScreenSemantics.TAG)).assertExists()
+            screenshot("tv-$it")
+        }
     }
 
     @Test
@@ -186,23 +218,17 @@ class TvDisplayScreenTest {
     }
 
     @Test
-    fun `asks for the permission to open and then offers the settings`() {
+    fun `asks for the permission to open`() {
         serviceClient.hideDashboard(DISPLAY)
         opener.canOpen.value = false
         advance(FADE_MS)
         screenshot("permission")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(1, opener.asked)
-
-        opener.canOpen.value = true
-        advance(FADE_MS)
-        press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeTestRule.onNode(hasTestTag(TvDisplaySemantics.WAITING)).assertDoesNotExist()
-        screenshot("settings")
     }
 
-    private fun visualizerFocused() = composeTestRule.onAllNodes(
-        hasContentDescription(Res.string.cd_change_visualizer.get()) and isFocused() and inPlayScreen(),
+    private fun focused(description: String) = composeTestRule.onAllNodes(
+        hasContentDescription(description) and isFocused() and inPlayScreen(),
     ).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForPause() = composeTestRule.waitUntil("the server pauses", WAIT_MS) {
@@ -237,16 +263,28 @@ class TvDisplayScreenTest {
     private class FakeOpener : TvOpener {
         override val canOpen = MutableStateFlow(true)
         var asked = 0
+        var left = 0
 
         override fun askToOpen() {
             asked++
         }
+
+        override fun leave() {
+            left++
+        }
     }
 
-    /** A still spectrum with a loud bass, like music. */
-    private object FakeSpectrum : SpectrumSource {
+    /** Music with a kick drum twice a second. The visualizer reads it 30 times a second. */
+    private class FakeSpectrum : SpectrumSource {
+        private var reads = 0
+
         override fun read(bands: FloatArray): Boolean {
-            for (i in bands.indices) bands[i] = (1f - i / (bands.size * 1.3f)) * (0.55f + 0.45f * abs(sin(i * 0.9f)))
+            val kick = 1f - (reads++ % KICK_READS) / KICK_READS.toFloat()
+            for (i in bands.indices) {
+                val slope = 1f - i / (bands.size * 1.3f)
+                val drum = if (i < DRUM_BANDS) 0.35f + 0.65f * kick else 1f
+                bands[i] = slope * drum * (0.6f + 0.4f * abs(sin(i * 0.9f + reads * 0.13f)))
+            }
             return true
         }
     }
@@ -265,6 +303,8 @@ class TvDisplayScreenTest {
     private companion object {
         const val DISPLAY = "tv_1"
         const val HIDDEN_AFTER_MS = 7_000L
+        const val KICK_READS = 15
+        const val DRUM_BANDS = 9
         const val FADE_MS = 1_000L
         const val WAIT_MS = 10_000L
     }

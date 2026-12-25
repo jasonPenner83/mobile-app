@@ -213,9 +213,8 @@ fun TopLevelNavRoot(modifier: Modifier = Modifier) {
                 }
 
                 entry<Nav.Main> {
-                    val goToSettings: () -> Unit = { backStack.add(Nav.Settings) }
-                    tvDisplay?.let { TvDisplayScreen(it, goToSettings) }
-                        ?: MainNavigationRoot(goToSettings = goToSettings)
+                    tvDisplay?.let { TvDisplayScreen(it) }
+                        ?: MainNavigationRoot(goToSettings = { backStack.add(Nav.Settings) })
                 }
 
                 entry<Nav.Settings> {

@@ -25,7 +25,7 @@ class TvScreen(private val app: Application) : TvOpener, Application.ActivityLif
     var isInFront = false
         private set
 
-    fun leave() {
+    override fun leave() {
         activity?.get()?.moveTaskToBack(true)
     }
 

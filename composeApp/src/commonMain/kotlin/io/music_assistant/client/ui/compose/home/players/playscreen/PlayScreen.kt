@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -67,7 +67,6 @@ import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_choose_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_close
-import musicassistantclient.composeapp.generated.resources.nav_settings
 import musicassistantclient.composeapp.generated.resources.queue_label
 import org.jetbrains.compose.resources.stringResource
 
@@ -89,10 +88,9 @@ internal fun PlayScreen(
     onTv: Boolean,
     playerAction: (PlayerData, PlayerAction) -> Unit,
     onChoice: (VisualizerChoice) -> Unit,
-    // Null on a TV, which has no other screen to go to.
+    // On a TV, only the Back key closes the screen.
     onShowQueue: (() -> Unit)?,
     onClose: (() -> Unit)?,
-    onSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val media = player.player.currentMedia
@@ -115,7 +113,13 @@ internal fun PlayScreen(
             .fillMaxSize()
             .background(Color.Black)
             .then(
-                remote?.modifier { mediaKeyAction(it, player, chapterProgressEnabled, playerAction) } ?: Modifier,
+                remote?.modifier { key ->
+                    when {
+                        key != Key.Back -> mediaKeyAction(key, player, chapterProgressEnabled, playerAction)
+                        picking -> ({ picking = false })
+                        else -> onClose
+                    }
+                } ?: Modifier,
             )
             // Takes the touches that hit no button, so they do not reach the screen below.
             .pointerInput(Unit) {
@@ -174,7 +178,9 @@ internal fun PlayScreen(
                 .padding(start = 8.dp, end = 32.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            onClose?.let { ScreenButton(Icons.Default.ExpandMore, stringResource(Res.string.cd_close), it) }
+            onClose?.takeUnless { onTv }?.let {
+                ScreenButton(Icons.Default.ExpandMore, stringResource(Res.string.cd_close), it)
+            }
             Text(
                 player.player.name,
                 Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -189,7 +195,6 @@ internal fun PlayScreen(
             onShowQueue?.let {
                 ScreenButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue_label), it)
             }
-            onSettings?.let { ScreenButton(Icons.Default.Settings, stringResource(Res.string.nav_settings), it) }
         }
     }
 }

@@ -32,7 +32,8 @@ other apps", so the waiting screen asks for it. If a TV has no page for it:
 ## Remote
 
 - `RemoteControl` hides the buttons after 6 s of music, and the next press only shows them. The media keys work at
-  all times. The focus starts on Play. The top row has the visualizer style and the settings.
+  all times. The focus starts on Play. The top row has the list of visualizers. Back leaves the app,
+  and the music and the connection go on. There is no way to the settings, because a remote cannot move in them.
 - `ProvideRemoteFocus` makes the focused item stronger in the whole app.
 - Sign in with a user name and a password, or with a token. A TV has no browser for the other ways.
 - The APK holds 64-bit and 32-bit code, because the small SHIELD runs 32-bit apps only.

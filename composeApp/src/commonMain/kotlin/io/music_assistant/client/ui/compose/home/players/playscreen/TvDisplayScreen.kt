@@ -6,7 +6,6 @@ package io.music_assistant.client.ui.compose.home.players.playscreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.music_assistant.client.data.display.TvDisplay
 import io.music_assistant.client.data.display.TvOpener
+import io.music_assistant.client.nav.BackHandler
 import io.music_assistant.client.ui.compose.home.HomeScreenViewModel
 import musicassistantclient.composeapp.generated.resources.Res
-import musicassistantclient.composeapp.generated.resources.nav_settings
 import musicassistantclient.composeapp.generated.resources.tv_display_allow_open
 import musicassistantclient.composeapp.generated.resources.tv_display_allow_open_hint
 import musicassistantclient.composeapp.generated.resources.tv_display_how_to_play
@@ -44,14 +43,15 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-/** The whole app of the TV build: the [PlayScreen] for what the server sends, and how to send something. */
+/** The whole app of the TV build: the [PlayScreen] for what the server sends, and how to send something. Back leaves it. */
 @Composable
-internal fun TvDisplayScreen(display: TvDisplay, goToSettings: () -> Unit) {
+internal fun TvDisplayScreen(display: TvDisplay) {
     val host: PlayScreenHost = koinInject()
     val viewModel: HomeScreenViewModel = koinViewModel()
     val picture by display.picture.collectAsStateWithLifecycle()
     val opener: TvOpener = koinInject()
     val canOpen by opener.canOpen.collectAsStateWithLifecycle()
+    BackHandler(enabled = true, onBack = opener::leave)
     // Old music must not hide the request for the permission.
     picture?.takeIf { canOpen || it.player.player.isPlaying }?.let { (player, heardHere) ->
         val serverSpectrum = host.serverSpectrum.takeUnless { heardHere }
@@ -64,16 +64,15 @@ internal fun TvDisplayScreen(display: TvDisplay, goToSettings: () -> Unit) {
             player = player,
             spectrum = if (heardHere) host.spectrum else serverSpectrum,
             viewModel = viewModel,
-            onSettings = goToSettings,
+            onClose = opener::leave,
         )
-    } ?: WaitingScreen(display, canOpen, opener::askToOpen, goToSettings)
+    } ?: WaitingScreen(display, canOpen, opener::askToOpen)
 }
 
 @Composable
-private fun WaitingScreen(display: TvDisplay, canOpen: Boolean, askToOpen: () -> Unit, goToSettings: () -> Unit) {
+private fun WaitingScreen(display: TvDisplay, canOpen: Boolean, askToOpen: () -> Unit) {
     val name by display.name.collectAsStateWithLifecycle()
-    val firstButton = remember { FocusRequester() }
-    LaunchedEffect(canOpen) { firstButton.requestFocus() }
+    val button = remember { FocusRequester() }
     Column(
         Modifier.testTag(TvDisplaySemantics.WAITING).fillMaxSize().background(Color.Black).padding(48.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -83,16 +82,12 @@ private fun WaitingScreen(display: TvDisplay, canOpen: Boolean, askToOpen: () ->
         Text(name, color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
         Hint(stringResource(Res.string.tv_display_how_to_play, name))
         Hint(stringResource(Res.string.tv_display_how_to_show))
-        if (!canOpen) Hint(stringResource(Res.string.tv_display_allow_open_hint))
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!canOpen) {
-                OutlinedButton(askToOpen, Modifier.focusRequester(firstButton)) {
-                    Text(stringResource(Res.string.tv_display_allow_open))
-                }
+        if (!canOpen) {
+            Hint(stringResource(Res.string.tv_display_allow_open_hint))
+            OutlinedButton(askToOpen, Modifier.padding(top = 16.dp).focusRequester(button)) {
+                Text(stringResource(Res.string.tv_display_allow_open))
             }
-            OutlinedButton(goToSettings, if (canOpen) Modifier.focusRequester(firstButton) else Modifier) {
-                Text(stringResource(Res.string.nav_settings))
-            }
+            LaunchedEffect(Unit) { button.requestFocus() }
         }
     }
 }
