@@ -18,6 +18,7 @@ import io.music_assistant.client.data.model.server.PlayerState
 import io.music_assistant.client.data.model.server.SERVER_2_11_SCHEMA
 import io.music_assistant.client.data.model.server.Scope
 import io.music_assistant.client.data.model.server.SearchResult
+import io.music_assistant.client.data.model.server.ServerDashboardSession
 import io.music_assistant.client.data.model.server.ServerInfo
 import io.music_assistant.client.data.model.server.ServerMediaItem
 import io.music_assistant.client.data.model.server.ServerPartyConfig
@@ -29,6 +30,8 @@ import io.music_assistant.client.data.model.server.ServerQueueItem
 import io.music_assistant.client.data.model.server.ServerShareItem
 import io.music_assistant.client.data.model.server.StreamDetails
 import io.music_assistant.client.data.model.server.User
+import io.music_assistant.client.data.model.server.events.DashboardHideEvent
+import io.music_assistant.client.data.model.server.events.DashboardShowEvent
 import io.music_assistant.client.data.model.server.events.Event
 import io.music_assistant.client.data.model.server.events.PlayerUpdatedEvent
 import io.music_assistant.client.data.model.server.events.QueueItemsUpdatedEvent
@@ -91,6 +94,9 @@ class FakeServiceClient : ServiceClient {
 
     /** Values that `config/core/get_value` answers by key; another key gets the default of the request. */
     val coreSettings = mutableMapOf<String, String>()
+
+    /** The displays that a client registered: the id and the name. */
+    val displays = mutableMapOf<String, String>()
 
     val username = "user"
     val password = "password"
@@ -662,6 +668,11 @@ class FakeServiceClient : ServiceClient {
                 )
             }
 
+            APICommands.DASHBOARD_REGISTER -> {
+                displays[request.getArg("dashboard_id")] = request.getArg("name")
+                Result.success(answer(request, true))
+            }
+
             APICommands.PARTY_URL -> Result.success(answer(request, partyUrl?.takeIf { partyGuestAccess }))
 
             APICommands.CONFIG_PROVIDERS_GET -> Result.success(answer(request, partyProviderConfig()))
@@ -1074,6 +1085,16 @@ class FakeServiceClient : ServiceClient {
     /** Plays [track] on [player] from the server side, for example when a track ends. */
     fun playOnServer(player: ServerPlayer, track: ServerMediaItem) = runBlocking {
         play(requireNotNull(player.activeSource), listOf(track))
+    }
+
+    /** A user chooses "Show dashboard" for [player] in the web frontend, and the display [displayId]. */
+    fun showDashboard(displayId: String, player: ServerPlayer) = runBlocking {
+        val session = ServerDashboardSession(displayId, ServerDashboardSession.NOW_PLAYING, player.playerId)
+        emitEvent(DashboardShowEvent(EventType.DASHBOARD_SHOW, displayId, session))
+    }
+
+    fun hideDashboard(displayId: String) = runBlocking {
+        emitEvent(DashboardHideEvent(EventType.DASHBOARD_HIDE, displayId))
     }
 
     /** Appends [track] to the queue of [player] from another client (`enqueue: add`). */

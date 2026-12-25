@@ -109,6 +109,36 @@ class SpectrumTest {
         assertTrue(abs(trackLoudness(null, position = 1.0, duration = 100.0) - 0.5f) < 0.2f)
     }
 
+    @Test
+    fun `the sound of the server plays at its time on the clock of the server`() {
+        listOf(48_000, 96_000).forEach { rate ->
+            val waves = WaveTimeline()
+            val ahead = 7_000_000L
+            val spacing = 1_024 * 1_000_000L / rate
+            val count = (rate / 1_024)
+            for (i in 0 until count) {
+                val hz = if (i < count / 2) 80 else 10_000
+                waves.add(wave(ahead + (i + 1) * spacing, hz, rate, i))
+            }
+            assertFalse(waves.read(200_000, bands), "The clock of the server is not known yet")
+            waves.setClock(sentMicros = 0, serverMicros = ahead + 5_000, receivedMicros = 10_000)
+
+            assertTrue(waves.read(300_000, bands))
+            assertTrue(bands.indices.maxBy { bands[it] } < 10, "The low tone plays at $rate Hz")
+            assertTrue(waves.read(800_000, bands))
+            assertTrue(bands.indices.maxBy { bands[it] } > 38, "The high tone plays at $rate Hz")
+            assertFalse(waves.read(1_500_000, bands), "The sound is over")
+        }
+    }
+
+    private fun wave(endMicros: Long, hz: Int, rate: Int, part: Int) = ByteArray(9 + 1_024) { i ->
+        when {
+            i == 0 -> 22
+            i < 9 -> (endMicros shr (8 * (8 - i))).toByte()
+            else -> (128 + 127 * 0.5 * sin(2 * PI * hz * (part * 1_024 + i - 9) / rate)).toInt().toByte()
+        }
+    }
+
     /** Opens a stream that the visualizer already watches. */
     private fun open(bitDepth: Int): SinkHandle {
         val handle = tap.open(SinkFormat(RATE, channels = 2, bitDepth))

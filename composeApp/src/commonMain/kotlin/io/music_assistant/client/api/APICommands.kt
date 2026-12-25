@@ -165,6 +165,7 @@ object APICommands {
     const val SHARE_GENERATE = "share/generate"
 
     // Party plugin (optional provider, domain "party"): the host side of guest access.
+    const val DASHBOARD_REGISTER = "dashboard/register"
     const val PARTY_URL = "party/url"
     const val PARTY_CONFIG = "party/config"
 

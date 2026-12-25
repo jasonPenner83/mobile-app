@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.flowOf
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_close
+import musicassistantclient.composeapp.generated.resources.nav_settings
 import musicassistantclient.composeapp.generated.resources.queue_label
 import org.jetbrains.compose.resources.stringResource
 
@@ -84,8 +86,10 @@ internal fun PlayScreen(
     onTv: Boolean,
     playerAction: (PlayerData, PlayerAction) -> Unit,
     onStyleChange: (VisualizerStyle) -> Unit,
-    onShowQueue: () -> Unit,
-    onClose: () -> Unit,
+    // Null on a TV, which has no other screen to go to.
+    onShowQueue: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    onSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val media = player.player.currentMedia
@@ -154,7 +158,7 @@ internal fun PlayScreen(
                 .padding(start = 8.dp, end = 32.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ScreenButton(Icons.Default.ExpandMore, stringResource(Res.string.cd_close), onClose)
+            onClose?.let { ScreenButton(Icons.Default.ExpandMore, stringResource(Res.string.cd_close), it) }
             Text(
                 player.player.name,
                 Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -166,7 +170,10 @@ internal fun PlayScreen(
             ScreenButton(Icons.Default.GraphicEq, stringResource(Res.string.cd_change_visualizer)) {
                 onStyleChange(style.next())
             }
-            ScreenButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue_label), onShowQueue)
+            onShowQueue?.let {
+                ScreenButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue_label), it)
+            }
+            onSettings?.let { ScreenButton(Icons.Default.Settings, stringResource(Res.string.nav_settings), it) }
         }
     }
 }

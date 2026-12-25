@@ -66,14 +66,14 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 
 @Composable
-private fun AppLifecycleObserver() {
+private fun AppLifecycleObserver(staysConnected: Boolean) {
     val serviceClient: ServiceClient = koinInject()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> serviceClient.onAppForeground()
-                Lifecycle.Event.ON_STOP -> serviceClient.onAppBackground()
+                Lifecycle.Event.ON_STOP -> if (!staysConnected) serviceClient.onAppBackground()
                 else -> {}
             }
         }
@@ -91,10 +91,11 @@ private fun AppLifecycleObserver() {
 @OptIn(KoinExperimentalAPI::class)
 @Composable
 fun App(deviceChrome: DeviceChrome = DeviceChrome.None) {
-    AppLifecycleObserver()
+    val onTv = currentKoinScope().getOrNull<PlayScreenHost>()?.onTv == true
+    // The server can show something on a TV at any time.
+    AppLifecycleObserver(staysConnected = onTv)
     val themeViewModel = koinViewModel<ThemeViewModel>()
     val accent = themeViewModel.accentColor.collectAsStateWithLifecycle(AccentColor.DEFAULT)
-    val onTv = currentKoinScope().getOrNull<PlayScreenHost>()?.onTv == true
     val darkTheme = onTv || isSystemInDarkTheme()
     SystemAppearance(isDarkTheme = darkTheme)
     ProvideDynamicTypeFontScale {

@@ -1,4 +1,4 @@
-# Music Assistant TV: the phone app for Android TV (src/tv, docs/ANDROID-TV.md).
+# Music Assistant TV: a display and a speaker of the server (src/tv, docs/ANDROID-TV.md).
 # Each push publishes the APK to the "ma-tv-latest" pre-release. The build fails if the APK has another
 # signing key, because an update then does not install over the last build.
 name: TV APK

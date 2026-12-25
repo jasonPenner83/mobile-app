@@ -20,7 +20,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.music_assistant.client.api.ServiceClient
+import io.music_assistant.client.data.MainDataSource
+import io.music_assistant.client.data.display.TvDisplay
+import io.music_assistant.client.data.display.TvOpener
 import io.music_assistant.client.data.model.server.PlayerState
+import io.music_assistant.client.data.model.server.SERVER_2_11_SCHEMA
 import io.music_assistant.client.settings.SettingsRepository
 import io.music_assistant.client.settings.VisualizerStyle
 import io.music_assistant.client.support.FakeServiceClient
@@ -32,6 +36,12 @@ import io.music_assistant.client.support.rules.createTestRuleChain
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenSemantics
 import io.music_assistant.client.ui.compose.home.players.playscreen.SpectrumSource
+import io.music_assistant.client.ui.compose.home.players.playscreen.TvDisplaySemantics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.action_pause
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
@@ -52,11 +62,11 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.test.assertEquals
 
-/** The play screen on a TV, with the keys of a remote only. */
+/** The TV app as a display of the server, with the keys of a remote only. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-class TvPlayScreenTest {
+class TvDisplayScreenTest {
     private val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule
@@ -67,11 +77,35 @@ class TvPlayScreenTest {
     private val serviceClient: FakeServiceClient by inject(ServiceClient::class.java)
     private val settings: SettingsRepository by inject(SettingsRepository::class.java)
     private val player = ServerPlayerFixtures.player(name = "Living Room")
+    private val opener = FakeOpener()
     private val track = ServerMediaItemFixtures.track(name = "Onion Song")
 
     @Before
     fun openPlayScreen() {
-        loadKoinModules(module { single { PlayScreenHost(FakeSpectrum, onTv = true) } })
+        settings.setSendspinPlayerSettings(settings.sendspinPlayerSettings.value.copy(name = "SHIELD Display"))
+        serviceClient.schemaVersion = SERVER_2_11_SCHEMA
+        loadKoinModules(
+            module {
+                single { PlayScreenHost(FakeSpectrum, onTv = true) }
+                single<TvOpener> { opener }
+                single {
+                    val dataSource = get<MainDataSource>()
+                    TvDisplay(
+                        id = DISPLAY,
+                        apiClient = get(),
+                        settings = get(),
+                        players = dataSource.playersData.map { it.dataOrNull.orEmpty() },
+                        localPlayer = dataSource.localPlayer,
+                        grantedScopes = dataSource.grantedScopes,
+                        listing = object : TvDisplay.Listing {
+                            override fun isDone(key: String) = true
+                            override fun setDone(key: String) = Unit
+                        },
+                        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                    )
+                }
+            },
+        )
         serviceClient.addItems(track)
         serviceClient.addPlayers(player)
         launchApp(composeTestRule).connect()
@@ -80,13 +114,17 @@ class TvPlayScreenTest {
         }
         composeTestRule.onNodeWithText("Login").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        screenshot("app")
         serviceClient.playOnServer(player, track)
-        composeTestRule.waitUntil("the app shows that the track plays", WAIT_MS) {
+        advance(FADE_MS)
+        // Music on another speaker is not for the TV until a user sends it there.
+        composeTestRule.onNode(hasTestTag(TvDisplaySemantics.WAITING)).assertExists()
+        screenshot("waiting")
+        assertEquals(mapOf(DISPLAY to "SHIELD Display"), serviceClient.displays)
+        serviceClient.showDashboard(DISPLAY, player)
+        composeTestRule.waitUntil("the TV shows the player", WAIT_MS) {
             composeTestRule.onAllNodes(hasContentDescription(Res.string.action_pause.get()))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        advance(IDLE_AND_A_BIT_MS)
         composeTestRule.onNode(hasTestTag(PlayScreenSemantics.TAG)).assertExists()
     }
 
@@ -125,7 +163,7 @@ class TvPlayScreenTest {
         composeTestRule.onNode(
             hasContentDescription(Res.string.cd_change_visualizer.get()) and inPlayScreen(),
         ).assertExists()
-        // Right goes along the top row: close, visualizer, queue.
+        // The top row has the visualizer and the settings.
         var steps = 0
         while (settings.visualizerStyle.value == before && steps++ < 4) {
             if (visualizerFocused()) press(KeyEvent.KEYCODE_DPAD_CENTER) else press(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -140,14 +178,27 @@ class TvPlayScreenTest {
     }
 
     @Test
-    fun `back closes the play screen`() {
-        composeTestRule.runOnUiThread { composeTestRule.activity.onBackPressedDispatcher.onBackPressed() }
+    fun `waits again after the dashboard ends`() {
+        serviceClient.hideDashboard(DISPLAY)
         advance(FADE_MS)
         composeTestRule.onNode(hasTestTag(PlayScreenSemantics.TAG)).assertDoesNotExist()
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeTestRule.onNode(isFocused(), useUnmergedTree = true).assertExists()
-        screenshot("app-focus")
+        composeTestRule.onNode(hasTestTag(TvDisplaySemantics.WAITING)).assertExists()
+    }
+
+    @Test
+    fun `asks for the permission to open and then offers the settings`() {
+        serviceClient.hideDashboard(DISPLAY)
+        opener.canOpen.value = false
+        advance(FADE_MS)
+        screenshot("permission")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, opener.asked)
+
+        opener.canOpen.value = true
+        advance(FADE_MS)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        composeTestRule.onNode(hasTestTag(TvDisplaySemantics.WAITING)).assertDoesNotExist()
+        screenshot("settings")
     }
 
     private fun visualizerFocused() = composeTestRule.onAllNodes(
@@ -183,6 +234,15 @@ class TvPlayScreenTest {
 
     private fun inPlayScreen() = hasAnyAncestor(hasTestTag(PlayScreenSemantics.TAG))
 
+    private class FakeOpener : TvOpener {
+        override val canOpen = MutableStateFlow(true)
+        var asked = 0
+
+        override fun askToOpen() {
+            asked++
+        }
+    }
+
     /** A still spectrum with a loud bass, like music. */
     private object FakeSpectrum : SpectrumSource {
         override fun read(bands: FloatArray): Boolean {
@@ -203,7 +263,7 @@ class TvPlayScreenTest {
     }
 
     private companion object {
-        const val IDLE_AND_A_BIT_MS = 16_000L
+        const val DISPLAY = "tv_1"
         const val HIDDEN_AFTER_MS = 7_000L
         const val FADE_MS = 1_000L
         const val WAIT_MS = 10_000L

@@ -449,8 +449,9 @@ actual class PlatformFeature {
   the `AudioSink` in `SpectrumTapSink`. No other build binds them, so they have no play screen. `MainNavRoot`
   shows `PlayScreenOverlay` in place of the expanded player while the app is on the car display. There,
   the side bar is an `IconRail` and the queue page has a small player only. See `docs/FULL-SCREEN-CAR.md`.
-  The TV build (`tv`) loads the same module with `onTv`, so the play screen is on at all times and
-  `RemoteControl` takes the keys of the remote. See `docs/ANDROID-TV.md`.
+  The TV build (`tv`) loads the same module with `onTv` and binds `TvDisplay`. It has no library:
+  `TvDisplayScreen` replaces `MainNavigationRoot`, and the TV is a speaker and a dashboard display of the
+  server. Its session never goes to the background. See `docs/ANDROID-TV.md`.
 - **Timeline labels**: in the expanded player, an audiobook with chapters shows a chapter pill beside the
   speed badge. The pill sets the server preference `audiobook_chapter_progress` with
   `UserPreferences.setChapterProgress`. The web frontend uses the same preference. The preference also

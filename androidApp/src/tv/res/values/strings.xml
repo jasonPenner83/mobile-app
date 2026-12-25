@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Music Assistant TV</string>
+    <string name="tv_display_service">Ready to play on this TV</string>
 </resources>

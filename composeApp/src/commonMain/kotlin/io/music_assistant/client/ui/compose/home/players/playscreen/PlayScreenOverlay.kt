@@ -39,18 +39,31 @@ internal fun PlayScreenOverlay(
     ) {
         // Dark at any time of day: the picture glows on black.
         AppTheme(darkTheme = true) {
-            player?.let { PlayScreenContent(host, it, viewModel, onShowQueue, onClose) }
+            player?.let {
+                PlayScreenContent(
+                    host = host,
+                    player = it,
+                    // The sound of the built-in player comes from the player itself.
+                    spectrum = if (it.isLocal) host.spectrum else null,
+                    viewModel = viewModel,
+                    onShowQueue = onShowQueue,
+                    onClose = onClose,
+                )
+            }
         }
     }
 }
 
+/** Without a [spectrum], the loudness of the track moves the picture. */
 @Composable
-private fun PlayScreenContent(
+internal fun PlayScreenContent(
     host: PlayScreenHost,
     player: PlayerData,
+    spectrum: SpectrumSource?,
     viewModel: HomeScreenViewModel,
-    onShowQueue: () -> Unit,
-    onClose: () -> Unit,
+    onShowQueue: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
 ) {
     val settings: SettingsRepository = koinInject()
     val style by settings.visualizerStyle.collectAsStateWithLifecycle()
@@ -62,8 +75,7 @@ private fun PlayScreenContent(
         source = rememberExtractedColorsSource(),
         enabled = rememberDynamicColorsEnabled(),
     )
-    // The sound of the built-in player comes from the player itself.
-    val waveform = player.queueId?.takeIf { waveformSupported && !player.isLocal }?.let { queueId ->
+    val waveform = player.queueId?.takeIf { waveformSupported && spectrum !== host.spectrum }?.let { queueId ->
         player.queueInfo?.currentItem?.waveformKey?.let { key ->
             LaunchedEffect(queueId, key) { viewModel.loadWaveform(queueId, key) }
             remember(queueId, key) { viewModel.waveform(queueId, key) }.collectAsStateWithLifecycle().value.dataOrNull
@@ -75,7 +87,7 @@ private fun PlayScreenContent(
     PlayScreen(
         player = player,
         colors = colors,
-        spectrum = if (player.isLocal) host.spectrum else NoSpectrum,
+        spectrum = spectrum ?: NoSpectrum,
         style = style,
         positionFlow = remember(positionKey) { positionKey?.let(viewModel::observePosition) },
         waveform = waveform,
@@ -85,6 +97,7 @@ private fun PlayScreenContent(
         onStyleChange = settings::setVisualizerStyle,
         onShowQueue = onShowQueue,
         onClose = onClose,
+        onSettings = onSettings,
     )
 }
 
