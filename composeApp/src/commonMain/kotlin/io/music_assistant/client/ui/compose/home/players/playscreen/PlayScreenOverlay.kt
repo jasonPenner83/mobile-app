@@ -9,11 +9,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.music_assistant.client.data.model.client.PlayerData
 import io.music_assistant.client.data.model.client.waveformKey
 import io.music_assistant.client.settings.SettingsRepository
+import io.music_assistant.client.settings.VisualizerStyle
 import io.music_assistant.client.ui.compose.common.rememberAnimatedPlayerColors
 import io.music_assistant.client.ui.compose.common.rememberDynamicColorsEnabled
 import io.music_assistant.client.ui.compose.common.rememberExtractedColorsSource
@@ -67,6 +71,8 @@ internal fun PlayScreenContent(
 ) {
     val settings: SettingsRepository = koinInject()
     val style by settings.visualizerStyle.collectAsStateWithLifecycle()
+    val mix by settings.visualizerMix.collectAsStateWithLifecycle()
+    if (mix) NewStyleEachSong(player, settings)
     val chapterProgress by viewModel.chapterProgressEnabled.collectAsStateWithLifecycle()
     val waveformSupported by viewModel.waveformSupported.collectAsStateWithLifecycle()
     val colors by rememberAnimatedPlayerColors(
@@ -88,17 +94,32 @@ internal fun PlayScreenContent(
         player = player,
         colors = colors,
         spectrum = spectrum ?: NoSpectrum,
-        style = style,
+        choice = VisualizerChoice(style, mix),
         positionFlow = remember(positionKey) { positionKey?.let(viewModel::observePosition) },
         waveform = waveform,
         chapterProgressEnabled = chapterProgress,
         onTv = host.onTv,
         playerAction = viewModel::playerAction,
-        onStyleChange = settings::setVisualizerStyle,
+        onChoice = {
+            settings.setVisualizerStyle(it.style)
+            settings.setVisualizerMix(it.mix)
+        },
         onShowQueue = onShowQueue,
         onClose = onClose,
         onSettings = onSettings,
     )
+}
+
+/** The title and not the id, because a radio station keeps its id from song to song. */
+@Composable
+private fun NewStyleEachSong(player: PlayerData, settings: SettingsRepository) {
+    val song = player.player.currentMedia?.let { it.artist to it.title }
+    var last by rememberSaveable { mutableStateOf(song.toString()) }
+    LaunchedEffect(song) {
+        if (song == null || song.toString() == last) return@LaunchedEffect
+        last = song.toString()
+        settings.setVisualizerStyle((VisualizerStyle.entries - settings.visualizerStyle.value).random())
+    }
 }
 
 /** For a player that is not this device. */

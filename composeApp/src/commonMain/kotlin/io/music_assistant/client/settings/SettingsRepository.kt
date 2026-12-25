@@ -635,6 +635,15 @@ class SettingsRepository(
         _visualizerStyle.update { style }
     }
 
+    /** Whether each song gets another visualizer. */
+    private val _visualizerMix = MutableStateFlow(settings.getBoolean("visualizer_mix", false))
+    val visualizerMix = _visualizerMix.asStateFlow()
+
+    fun setVisualizerMix(mix: Boolean) {
+        settings.putBoolean("visualizer_mix", mix)
+        _visualizerMix.update { mix }
+    }
+
     // The last tab of the announcement dialog, so a user who always speaks opens on Speak.
     private val _announcementMode = MutableStateFlow(
         settings.getStringOrNull("announcement_mode")

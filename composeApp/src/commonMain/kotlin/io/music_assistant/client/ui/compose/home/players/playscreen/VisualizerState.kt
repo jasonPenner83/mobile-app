@@ -29,6 +29,17 @@ internal class VisualizerState {
     var energy = 0f
         private set
 
+    /** Jumps to 1 with a beat, and fades. */
+    var beat = 0f
+        private set
+
+    /** How far the picture has flown. It runs with the music and faster on a beat. */
+    var travel = 0f
+        private set
+
+    /** The last beats, oldest first. */
+    val bursts: List<Burst> get() = recentBursts
+
     /** Seconds of motion. It stands still with the music. */
     var time = 0f
         private set
@@ -38,7 +49,21 @@ internal class VisualizerState {
         private set
 
     private val target = FloatArray(BANDS)
+    private val recentBursts = ArrayDeque<Burst>()
+    private var beats = 0
+    private var averageBass = 0f
+    private var sinceBeat = 0f
+
+    private val rows = Array(ROWS) { FloatArray(BANDS) }
+    private var newestRow = 0
+
+    /** How far the next row is, 0 to 1. The rows move by this between two steps. */
+    var rowPart = 0f
+        private set
     private var ceiling = START_CEILING
+
+    /** The [levels] of the last seconds, one row for each [ROW_SECONDS]. [age] 0 is the newest. */
+    fun row(age: Int): FloatArray = rows[(newestRow + age) % ROWS]
 
     val isStill: Boolean get() = levels.all { it < STILL } && peaks.all { it < STILL }
 
@@ -59,8 +84,11 @@ internal class VisualizerState {
             levels[i] += (target[i] - levels[i]) * if (target[i] > levels[i]) rise else fall
             peaks[i] = max(levels[i], peaks[i] - seconds * PEAK_FALL_PER_SECOND).coerceAtLeast(0f)
         }
-        bass = average(0, BASS_BANDS)
-        energy = average(0, BANDS)
+        bass = levels.average(0, BASS_BANDS)
+        energy = levels.average(0, BANDS)
+        findBeat(seconds, playing)
+        travel += seconds * (REST_TRAVEL + energy + BEAT_TRAVEL * beat)
+        keepRow(seconds)
         frame++
     }
 
@@ -69,6 +97,32 @@ internal class VisualizerState {
         ceiling = max(target.max(), ceiling - seconds * CEILING_FALL_PER_SECOND).coerceAtLeast(MIN_CEILING)
         // The square makes the difference between a beat and the rest larger.
         for (i in target.indices) target[i] = (target[i] / ceiling).let { it * it }
+    }
+
+    /** A beat is bass that is clearly louder than the bass of the last half second. */
+    private fun findBeat(seconds: Float, playing: Boolean) {
+        beat *= exp(-seconds / BEAT_FADE_SECONDS)
+        sinceBeat += seconds
+        recentBursts.forEach { it.age += seconds }
+        while (recentBursts.firstOrNull()?.let { it.age > BURST_SECONDS } == true) recentBursts.removeFirst()
+        val now = target.average(0, BEAT_BANDS)
+        if (playing && sinceBeat > MIN_BEAT_SECONDS && now > averageBass * BEAT_RATIO + BEAT_MARGIN) {
+            sinceBeat = 0f
+            beat = 1f
+            recentBursts.addLast(Burst(beats++))
+            if (recentBursts.size > MAX_BURSTS) recentBursts.removeFirst()
+        }
+        averageBass += (now - averageBass) * (1 - exp(-seconds / AVERAGE_SECONDS))
+    }
+
+    private fun keepRow(seconds: Float) {
+        rowPart += seconds / ROW_SECONDS
+        // A late frame moves on by more than one row.
+        while (rowPart >= 1) {
+            rowPart--
+            newestRow = (newestRow + ROWS - 1) % ROWS
+            levels.copyInto(rows[newestRow])
+        }
     }
 
     private fun imagine(loudness: Float) {
@@ -80,14 +134,26 @@ internal class VisualizerState {
         }
     }
 
-    private fun average(from: Int, to: Int): Float {
-        var sum = 0f
-        for (i in from until to) sum += levels[i]
-        return sum / (to - from)
+    /** One beat, [age] seconds ago. The [number] makes its look, so each frame draws the same one. */
+    class Burst(val number: Int) {
+        var age = 0f
+            internal set
     }
 
     companion object {
         const val BANDS = 48
+        const val ROWS = 24
+        const val ROW_SECONDS = 0.09f
+        const val BURST_SECONDS = 1.9f
+        private const val MAX_BURSTS = 7
+        private const val BEAT_BANDS = 6
+        private const val BEAT_RATIO = 1.25f
+        private const val BEAT_MARGIN = 0.05f
+        private const val MIN_BEAT_SECONDS = 0.24f
+        private const val BEAT_FADE_SECONDS = 0.22f
+        private const val AVERAGE_SECONDS = 0.5f
+        private const val REST_TRAVEL = 0.15f
+        private const val BEAT_TRAVEL = 0.6f
         private const val BASS_BANDS = 9
         private const val START_CEILING = 0.8f
         private const val MIN_CEILING = 0.35f
@@ -105,4 +171,11 @@ internal class VisualizerState {
         private const val IMAGINED_SWING = 0.4f
         private const val TREBLE_DROP = 0.45f
     }
+}
+
+/** The average of the bands [from] until [to]. */
+internal fun FloatArray.average(from: Int, to: Int): Float {
+    var sum = 0f
+    for (i in from until to) sum += this[i]
+    return sum / (to - from)
 }

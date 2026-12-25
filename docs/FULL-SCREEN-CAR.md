@@ -16,7 +16,7 @@ normal app (`io.music_assistant.client.fullscreen`) and has its own sign-in. It 
   update button shows on the phone only.
 - `PlayScreen` (`composeApp`, `ui/compose/home/players/playscreen/`) takes the place of the expanded player on
   the car display. It also opens by itself after 15 s without a touch while music plays. The queue button
-  shows the queue at full width with the small player of the main page (`queueOnly` in `PlayersPager`). A tap on the artwork changes the visualizer: ring, bars or waves.
+  shows the queue at full width with the small player of the main page (`queueOnly` in `PlayersPager`). A tap on the artwork shows the next visualizer (`VisualizerStyle`), and the visualizer button lists all of them (`VisualizerPicker`), with a choice for a new one each song. The list closes by itself.
 - The side bar shows icons only (`IconRail` in `nav`), to give the space to the content. It has no edit
   mode. Edit the side bar on the phone.
 - The visualizer shows the real sound of the built-in player: `SpectrumTapSink` keeps the last samples that

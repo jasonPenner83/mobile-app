@@ -46,7 +46,8 @@ internal class RemoteControl {
 
     /** Holds the focus while the main button cannot, so the keys still arrive. */
     private val screen = FocusRequester()
-    private var presses by mutableIntStateOf(0)
+    var presses by mutableIntStateOf(0)
+        private set
     private var hasFocus by mutableStateOf(false)
     private var screenFocused = false
 
@@ -65,7 +66,7 @@ internal class RemoteControl {
         .focusGroup()
 
     @Composable
-    fun Effects(playing: Boolean) {
+    fun Effects(playing: Boolean, picking: Boolean) {
         LaunchedEffect(playing, presses) {
             buttonsShown = true
             if (playing) {
@@ -73,8 +74,9 @@ internal class RemoteControl {
                 buttonsShown = false
             }
         }
-        LaunchedEffect(hasFocus) {
-            if (!hasFocus) {
+        // The list of visualizers replaces the main button, and gives the focus back when it closes.
+        LaunchedEffect(hasFocus, picking) {
+            if (!hasFocus || !picking) {
                 // The buttons must be on the screen before one can take the focus.
                 withFrameNanos { }
                 focusButton()

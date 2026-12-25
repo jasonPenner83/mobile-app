@@ -101,6 +101,40 @@ class SpectrumTest {
     }
 
     @Test
+    fun `finds the beats and forgets them`() {
+        val state = VisualizerState()
+        var step = 0
+        val drum = object : SpectrumSource {
+            // Two beats a second, over a steady tone.
+            override fun read(bands: FloatArray): Boolean {
+                for (i in bands.indices) bands[i] = if (i < 9 && step % 15 < 3) 1f else 0.4f
+                step++
+                return true
+            }
+        }
+        val beats = mutableSetOf<Int>()
+        repeat(150) {
+            state.advance(1 / 30f, playing = true, drum) { 1f }
+            beats += state.bursts.map { it.number }
+        }
+        assertTrue(beats.size in 9..11, "Beats in five seconds: ${beats.size}")
+        repeat(150) { state.advance(1 / 30f, playing = false, drum) { 1f } }
+        assertTrue(state.bursts.isEmpty() && state.isStill)
+    }
+
+    @Test
+    fun `keeps the sound of the last seconds in rows`() {
+        val state = VisualizerState()
+        val full = object : SpectrumSource {
+            override fun read(bands: FloatArray): Boolean = true.also { bands.fill(1f) }
+        }
+        repeat(30) { state.advance(1 / 30f, playing = true, full) { 1f } }
+        assertTrue(state.row(0).all { it > 0.9f })
+        assertTrue(state.row(VisualizerState.ROWS - 1).all { it == 0f }, "One second does not reach the oldest row")
+        assertTrue(state.rowPart in 0f..1f)
+    }
+
+    @Test
     fun `the loudness of a track follows its position`() {
         val waveform = listOf(0.1f, 0.5f)
         assertEquals(0.2f, trackLoudness(waveform, position = 10.0, duration = 100.0))

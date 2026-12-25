@@ -45,8 +45,18 @@ internal fun Visualizer(
             drawGlow(state, palette, artCenter)
             when (style) {
                 VisualizerStyle.RING -> drawRing(state, palette, artCenter, artRadius)
-                VisualizerStyle.BARS -> drawBars(state, palette)
+                VisualizerStyle.BARS -> drawBars(state, palette, reach = size.height * 0.62f)
                 VisualizerStyle.WAVES -> drawWaves(state, palette, path)
+                VisualizerStyle.TUNNEL -> drawTunnel(state, palette, artCenter, artRadius, path)
+                VisualizerStyle.STARS -> drawStars(state, palette, artCenter, artRadius)
+                VisualizerStyle.KALEIDOSCOPE -> drawKaleidoscope(state, palette, artCenter, artRadius, path)
+                VisualizerStyle.MOUNTAINS -> drawMountains(state, palette, path)
+                VisualizerStyle.AURORA -> drawAurora(state, palette)
+                VisualizerStyle.FIREWORKS -> {
+                    drawBars(state, palette, reach = size.height * 0.2f)
+                    drawFireworks(state, palette)
+                }
+                VisualizerStyle.ORBS -> drawOrbs(state, palette)
             }
         },
     )
@@ -107,11 +117,10 @@ private fun DrawScope.drawRing(state: VisualizerState, palette: VisualizerPalett
     }
 }
 
-private fun DrawScope.drawBars(state: VisualizerState, palette: VisualizerPalette) {
+private fun DrawScope.drawBars(state: VisualizerState, palette: VisualizerPalette, reach: Float) {
     val bands = state.levels.size
     val pitch = size.width / bands
     val barWidth = pitch * 0.68f
-    val reach = size.height * 0.62f
     val corner = CornerRadius(barWidth / 3)
     for (band in 0 until bands) {
         val color = lerp(palette.low, palette.high, band / (bands - 1f))

@@ -1,11 +1,18 @@
 package io.music_assistant.client.carscreen
 
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.view.drawToBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.data.model.server.PlayerState
@@ -29,13 +37,16 @@ import io.music_assistant.client.ui.compose.home.players.QueuePlayerSemantics
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenHost
 import io.music_assistant.client.ui.compose.home.players.playscreen.PlayScreenSemantics
 import io.music_assistant.client.ui.compose.home.players.playscreen.SpectrumSource
-import kotlin.test.assertEquals
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.action_pause
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
+import musicassistantclient.composeapp.generated.resources.cd_choose_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_close
 import musicassistantclient.composeapp.generated.resources.nav_search
 import musicassistantclient.composeapp.generated.resources.queue_label
+import musicassistantclient.composeapp.generated.resources.visualizer_mix
+import musicassistantclient.composeapp.generated.resources.visualizer_orbs
+import musicassistantclient.composeapp.generated.resources.visualizer_ring
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -45,9 +56,13 @@ import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.koin.java.KoinJavaComponent.inject
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.test.assertEquals
 
 /** The play screen over the real app, with a fake server. */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = CAR_SCREEN)
 class PlayScreenTest {
     private val composeTestRule = createAndroidComposeRule<ComponentActivity>()
@@ -144,14 +159,80 @@ class PlayScreenTest {
     }
 
     @Test
-    fun `remembers the next visualizer`() {
+    fun `a tap on the artwork shows the next visualizer`() {
         openPlayScreen()
         assertEquals(VisualizerStyle.RING, settings.visualizerStyle.value)
-
-        composeTestRule.onNode(hasContentDescription(Res.string.cd_change_visualizer.get()) and inPlayScreen())
-            .performClick()
+        composeTestRule.onNode(hasClickLabel(Res.string.cd_change_visualizer.get()) and inPlayScreen()).performClick()
         composeTestRule.waitForIdle()
         assertEquals(VisualizerStyle.BARS, settings.visualizerStyle.value)
+    }
+
+    @Test
+    fun `the list of visualizers fits on the car screen and closes by itself`() {
+        openPlayScreen()
+        composeTestRule.onNode(hasContentDescription(Res.string.cd_choose_visualizer.get()) and inPlayScreen())
+            .performClick()
+        val names = listOf(
+            Res.string.visualizer_ring,
+            Res.string.visualizer_orbs,
+            Res.string.visualizer_mix,
+        )
+        names.forEach { composeTestRule.onNodeWithText(it.get()).assertIsDisplayed() }
+        screenshot("car-picker")
+
+        composeTestRule.onNodeWithText(Res.string.visualizer_orbs.get()).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(VisualizerStyle.ORBS, settings.visualizerStyle.value)
+        idle()
+        composeTestRule.onNodeWithText(Res.string.visualizer_orbs.get()).assertDoesNotExist()
+        composeTestRule.onNode(hasContentDescription(Res.string.action_pause.get()) and inPlayScreen())
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `the mix gives each song another visualizer`() {
+        openPlayScreen()
+        composeTestRule.onNode(hasContentDescription(Res.string.cd_choose_visualizer.get()) and inPlayScreen())
+            .performClick()
+        composeTestRule.onNodeWithText(Res.string.visualizer_mix.get()).performClick()
+        composeTestRule.waitUntil("the screen knows about the mix") {
+            composeTestRule.onAllNodes(hasText(Res.string.visualizer_mix.get()) and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(VisualizerStyle.RING, settings.visualizerStyle.value, "This song keeps its visualizer")
+
+        val next = ServerMediaItemFixtures.track(name = "Leek Lullaby")
+        serviceClient.addItems(next)
+        serviceClient.playOnServer(player, next)
+        composeTestRule.waitUntil("the next song has another visualizer") {
+            // The screen gets the song only while the main thread runs, and the setting does not wait for it.
+            composeTestRule.waitForIdle()
+            settings.visualizerStyle.value != VisualizerStyle.RING
+        }
+    }
+
+    @Test
+    fun `draws each visualizer on the car screen`() {
+        openPlayScreen()
+        VisualizerStyle.entries.forEach {
+            settings.setVisualizerStyle(it)
+            composeTestRule.mainClock.advanceTimeBy(DRAW_MS)
+            assertPlayScreen(shown = true)
+            screenshot("car-$it")
+        }
+    }
+
+    /** Writes a picture for a person to look at, if the run names a folder. */
+    private fun screenshot(name: String) {
+        val folder = System.getenv("CAR_SCREENSHOTS") ?: return
+        composeTestRule.runOnUiThread {
+            val bitmap = composeTestRule.activity.window.decorView.drawToBitmap()
+            File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("is clickable with the label '$label'") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     private fun openPlayScreen() {
@@ -185,6 +266,7 @@ class PlayScreenTest {
     }
 
     private companion object {
+        const val DRAW_MS = 4_000L
         const val IDLE_AND_A_BIT_MS = 16_000L
     }
 }

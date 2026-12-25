@@ -32,8 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +57,6 @@ import coil3.compose.AsyncImage
 import io.music_assistant.client.data.model.client.PlayerData
 import io.music_assistant.client.data.model.client.PlayerMedia
 import io.music_assistant.client.imageloader.rememberArtworkRequest
-import io.music_assistant.client.settings.VisualizerStyle
 import io.music_assistant.client.ui.compose.common.PlayerColors
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.icons.AlbumIcon
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.cd_change_visualizer
+import musicassistantclient.composeapp.generated.resources.cd_choose_visualizer
 import musicassistantclient.composeapp.generated.resources.cd_close
 import musicassistantclient.composeapp.generated.resources.nav_settings
 import musicassistantclient.composeapp.generated.resources.queue_label
@@ -71,21 +73,22 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The player of the car screen: the artwork, large controls, and a [Visualizer] that moves to the sound
- * of [spectrum]. A tap on the artwork shows the next style. On a TV ([onTv]), see [RemoteControl].
+ * of [spectrum]. A tap on the artwork shows the next style, and the
+ * visualizer button shows all of them. On a TV ([onTv]), see [RemoteControl].
  */
 @Composable
 internal fun PlayScreen(
     player: PlayerData,
     colors: PlayerColors,
     spectrum: SpectrumSource,
-    style: VisualizerStyle,
+    choice: VisualizerChoice,
     positionFlow: Flow<Double>?,
     // The loudness of the track over time, for music that plays on another speaker.
     waveform: List<Float>?,
     chapterProgressEnabled: Boolean,
     onTv: Boolean,
     playerAction: (PlayerData, PlayerAction) -> Unit,
-    onStyleChange: (VisualizerStyle) -> Unit,
+    onChoice: (VisualizerChoice) -> Unit,
     // Null on a TV, which has no other screen to go to.
     onShowQueue: (() -> Unit)?,
     onClose: (() -> Unit)?,
@@ -93,11 +96,13 @@ internal fun PlayScreen(
     modifier: Modifier = Modifier,
 ) {
     val media = player.player.currentMedia
+    val style = choice.style
+    var picking by remember { mutableStateOf(false) }
     val position by (positionFlow ?: remember { flowOf(0.0) })
         .collectAsStateWithLifecycle(initialValue = player.queueInfo?.elapsedTime ?: 0.0)
     val visualizer = remember { VisualizerState() }
     val remote = remember(onTv) { if (onTv) RemoteControl() else null }
-    remote?.Effects(player.player.isPlaying)
+    remote?.Effects(player.player.isPlaying, picking)
     val buttonsAlpha by animateFloatAsState(if (remote?.buttonsShown == false) 0f else 1f)
     val palette = remember(colors.controlTint) { VisualizerPalette(colors.controlTint) }
     AnimateVisualizer(visualizer, player.player.isPlaying, spectrum) {
@@ -120,7 +125,7 @@ internal fun PlayScreen(
             },
     ) {
         val pane = minOf(maxHeight, maxWidth * 0.52f)
-        val ring = style == VisualizerStyle.RING
+        val ring = style.aroundArtwork
         val artSize = pane * if (ring) 0.58f else 0.56f
         // The bars and the waves need the room below the artwork.
         val centerY = maxHeight * if (ring) 0.5f else 0.42f
@@ -132,7 +137,7 @@ internal fun PlayScreen(
             round = ring,
             size = artSize,
             visualizer = visualizer,
-            onClick = { onStyleChange(style.next()) },
+            onClick = { onChoice(choice.copy(style = style.next())) },
             modifier = Modifier.offset(x = (pane - artSize) / 2, y = centerY - artSize / 2),
         )
         Column(
@@ -141,6 +146,17 @@ internal fun PlayScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (picking) {
+                VisualizerPicker(
+                    choice = choice,
+                    accent = palette.low,
+                    onTv = onTv,
+                    activity = remote?.presses,
+                    onChoose = onChoice,
+                    onClose = { picking = false },
+                )
+                return@Column
+            }
             TrackTitle(media)
             PlayScreenTimeline(player, position, palette.low, playerAction)
             PlayerControls(
@@ -167,8 +183,8 @@ internal fun PlayScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            ScreenButton(Icons.Default.GraphicEq, stringResource(Res.string.cd_change_visualizer)) {
-                onStyleChange(style.next())
+            ScreenButton(Icons.Default.GraphicEq, stringResource(Res.string.cd_choose_visualizer)) {
+                picking = !picking
             }
             onShowQueue?.let {
                 ScreenButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue_label), it)
